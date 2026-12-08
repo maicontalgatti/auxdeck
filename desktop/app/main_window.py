@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import io
 import os
+import threading
+import webbrowser
 
 from PIL import Image
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+                               QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 from desktop.communication.link import LinkStatus
@@ -20,12 +22,20 @@ from desktop.layout_editor.model import SCREEN_LABELS, SCREENS
 from desktop.layout_editor.render import SimValues
 from desktop.media.base import friendly_source
 
-from . import autostart
+from . import autostart, flasher
 from .controller import Controller
 from .logging_setup import memory_handler
 from .paths import log_dir
 
 GREEN, GREY, RED, AMBER = "#1DB954", "#7A7A7A", "#E22134", "#F59B23"
+
+
+class _Signals(QObject):
+    """Ponte das threads (gravação, verificação de driver) para a interface."""
+    flash_pct = Signal(int)
+    flash_line = Signal(str)
+    flash_done = Signal(bool, str)
+    driver = Signal(str)
 
 
 def make_icon(color: str) -> QIcon:
@@ -52,10 +62,23 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(self.icons[GREEN])
         self._quitting = False
         self.preview_values = SimValues()
+        self._sig = _Signals()
+        self._sig.flash_pct.connect(lambda v: self.flash_bar.setValue(v))
+        self._sig.flash_line.connect(lambda s: (self.lbl_flash.setStyleSheet(f"color:{GREY}"),
+                                                self.lbl_flash.setText(s)))
+        self._sig.flash_done.connect(self._flash_finished)
+        self._sig.driver.connect(self._on_driver)
+        self._driver_timer = QTimer(self)
+        self._driver_timer.timeout.connect(self._check_driver)
+        self._driver_timer.start(20000)
+        QTimer.singleShot(3000, self._check_driver)
 
         tabs = QTabWidget()
         tabs.addTab(self._build_panel(), "Painel")
-        tabs.addTab(self._build_settings(), "Conexão e modos")
+        settings_scroll = QScrollArea()
+        settings_scroll.setWidget(self._build_settings())
+        settings_scroll.setWidgetResizable(True)
+        tabs.addTab(settings_scroll, "Conexão e modos")
         tabs.addTab(self._build_games(), "Jogos e volume")
         self.editor = LayoutEditor(ctl.layouts, self.preview_values, on_save=ctl.save_layout,
                                    on_send=ctl.send_layout, on_reset=ctl.reset_layout,
@@ -96,6 +119,18 @@ class MainWindow(QMainWindow):
         f.addRow("Dispositivo", self.lbl_device)
         f.addRow("Latência / capas", self.lbl_rtt)
         f.addRow("", self.lbl_err)
+        self.notice = QWidget()
+        nl = QHBoxLayout(self.notice)
+        nl.setContentsMargins(8, 6, 8, 6)
+        self.notice.setStyleSheet("background:#3a2a10; border-radius:6px")
+        self.notice_lbl = QLabel()
+        self.notice_lbl.setWordWrap(True)
+        self.notice_btn = QPushButton()
+        nl.addWidget(self.notice_lbl, 1)
+        nl.addWidget(self.notice_btn)
+        self.notice.hide()
+        self._notice_kind = ""
+        f.addRow(self.notice)
         btns = QHBoxLayout()
         for text, fn in (("Reconectar", self.ctl.reconnect), ("Testar display (padrão de cores)", self.ctl.send_test_pattern),
                          ("Demonstração sem Spotify", self.ctl.send_demo), ("Status do ESP32", self.ctl.request_status)):
@@ -227,7 +262,40 @@ class MainWindow(QMainWindow):
         lbl.setStyleSheet(f"color:{GREY}")
         sf.addRow(lbl)
 
-        for g in (conn, modes, media, sysg):
+        fwg = QGroupBox("Firmware do painel")
+        ff = QFormLayout(fwg)
+        b = flasher.bundled_firmware()
+        self.lbl_fw = QLabel()
+        self.lbl_fw.setWordWrap(True)
+        ff.addRow("Versões", self.lbl_fw)
+        self.cb_flash_port = QComboBox()
+        rf = QPushButton("Atualizar portas")
+        rf.clicked.connect(self._refresh_flash_ports)
+        prow = QHBoxLayout()
+        prow.addWidget(self.cb_flash_port, 1)
+        prow.addWidget(rf)
+        ff.addRow("Porta USB", prow)
+        self.chk_full = QCheckBox("Instalação nova: apagar tudo antes (ESP32 vazio ou com outro firmware)")
+        ff.addRow("", self.chk_full)
+        self.btn_flash = QPushButton("Gravar firmware no ESP32…")
+        self.btn_flash.setEnabled(b is not None)
+        self.btn_flash.clicked.connect(self._flash_clicked)
+        self.flash_bar = QProgressBar()
+        self.flash_bar.setRange(0, 100)
+        self.flash_bar.hide()
+        frow = QHBoxLayout()
+        frow.addWidget(self.btn_flash)
+        frow.addWidget(self.flash_bar, 1)
+        ff.addRow(frow)
+        self.lbl_flash = QLabel("Só pelo cabo USB. Atualizar mantém layouts e pareamentos; a instalação nova "
+                                "apaga tudo o que estiver no ESP32.")
+        self.lbl_flash.setWordWrap(True)
+        self.lbl_flash.setStyleSheet(f"color:{GREY}")
+        ff.addRow(self.lbl_flash)
+        self._refresh_flash_ports()
+        self._update_fw_label()
+
+        for g in (conn, modes, media, sysg, fwg):
             lay.addWidget(g)
         lay.addStretch(1)
         return w
@@ -453,6 +521,146 @@ class MainWindow(QMainWindow):
         self.tray.setToolTip(f"ESP32 Desktop Companion — {text}")
         self.preview_values.link = {"bluetooth": "bt", "usb": "usb"}.get(st.transport or "", "off") \
             if st.state == "conectado" else "off"
+        self._last_status = st
+        self._update_fw_label()
+        self._update_notice()
+
+    # -- firmware, driver e avisos -------------------------------------------------------------
+    def _device_fw(self) -> str | None:
+        st = getattr(self, "_last_status", None)
+        return (st.device or {}).get("fw") if st and st.state == "conectado" else None
+
+    def _update_fw_label(self) -> None:
+        if not hasattr(self, "lbl_fw"):
+            return
+        b = flasher.bundled_firmware()
+        dev = self._device_fw()
+        app_v = b[1] if b else "não incluso"
+        if dev:
+            state = "atualização disponível" if flasher.update_available(dev) else "atualizado"
+            self.lbl_fw.setText(f"neste app: <b>{app_v}</b> · no painel: <b>{dev}</b> ({state})")
+        else:
+            self.lbl_fw.setText(f"neste app: <b>{app_v}</b> · painel não conectado")
+        if not getattr(self, "_flashing", False):
+            self.chk_full.setChecked(dev is None)
+
+    def _refresh_flash_ports(self) -> None:
+        cur = self.cb_flash_port.currentData()
+        self.cb_flash_port.clear()
+        for info in list_device_ports():
+            if info.kind == "usb":
+                self.cb_flash_port.addItem(info.label, info.device)
+        if not self.cb_flash_port.count():
+            self.cb_flash_port.addItem("nenhuma porta USB — plugue o ESP32 pelo cabo", None)
+        i = self.cb_flash_port.findData(cur)
+        self.cb_flash_port.setCurrentIndex(max(0, i))
+
+    def _flash_clicked(self) -> None:
+        self._refresh_flash_ports()
+        port = self.cb_flash_port.currentData()
+        b = flasher.bundled_firmware()
+        if not port or not b:
+            QMessageBox.warning(self, "Gravar firmware", "Plugue o ESP32 pelo cabo USB (de dados) e tente de novo.")
+            return
+        full = self.chk_full.isChecked()
+        what = ("<b>Instalação nova</b>: TUDO o que estiver no ESP32 será apagado (inclusive outro firmware, que "
+                "não poderá ser recuperado)." if full else
+                "<b>Atualização</b>: layouts e pareamentos Bluetooth são mantidos.")
+        if QMessageBox.question(self, "Gravar firmware",
+                                f"Gravar o firmware {b[1]} no ESP32 da porta {port}?<br><br>{what}<br><br>"
+                                "Não desconecte o cabo durante a gravação (~1 min).") != QMessageBox.StandardButton.Yes:
+            return
+        self._flashing = True
+        self.btn_flash.setEnabled(False)
+        self.flash_bar.setValue(0)
+        self.flash_bar.show()
+        self.lbl_flash.setText("Preparando…")
+        self.ctl.link.stop()  # libera a porta
+
+        def work():
+            try:
+                v = flasher.flash(port, full, self._sig.flash_line.emit, self._sig.flash_pct.emit)
+                self._sig.flash_done.emit(True, f"Firmware {v} gravado. O painel reinicia e o app reconecta sozinho.")
+            except Exception as exc:  # noqa: BLE001
+                self._sig.flash_done.emit(False, f"Falhou: {exc}")
+
+        threading.Thread(target=work, name="flash", daemon=True).start()
+
+    def _flash_finished(self, ok: bool, text: str) -> None:
+        self._flashing = False
+        self.btn_flash.setEnabled(True)
+        self.flash_bar.setValue(100 if ok else self.flash_bar.value())
+        self.lbl_flash.setText(text)
+        self.lbl_flash.setStyleSheet(f"color:{GREEN if ok else RED}")
+        self.ctl.link.start()
+        if not ok:
+            QMessageBox.warning(self, "Gravar firmware", text)
+
+    def _check_driver(self) -> None:
+        st = getattr(self, "_last_status", None)
+        if (st and st.state == "conectado") or getattr(self, "_driver_busy", False):
+            return
+        self._driver_busy = True
+
+        def work():
+            try:
+                self._sig.driver.emit(flasher.usb_driver_problem() or "")
+            finally:
+                self._driver_busy = False
+
+        threading.Thread(target=work, name="driver-check", daemon=True).start()
+
+    def _on_driver(self, chip: str) -> None:
+        self._driver_missing = chip
+        self._update_notice()
+
+    def _update_notice(self) -> None:
+        if not hasattr(self, "notice"):
+            return
+        st = getattr(self, "_last_status", None)
+        connected = bool(st and st.state == "conectado")
+        chip = "" if connected else getattr(self, "_driver_missing", "")
+        kind, text, btn = "", "", ""
+        if chip:
+            kind = "driver"
+            text = (f"O painel está plugado, mas o Windows ainda não tem o driver USB ({chip}). Com internet, o "
+                    "Windows Update costuma instalar sozinho em 1–2 minutos; se não instalar, baixe o driver "
+                    "(precisa de administrador) ou use o Bluetooth.")
+            btn = "Baixar driver"
+        elif connected and flasher.update_available(self._device_fw()):
+            kind = "update"
+            text = (f"Há um firmware mais novo para o painel ({flasher.bundled_firmware()[1]}; no painel: "
+                    f"{self._device_fw()}). A atualização mantém layouts e pareamentos.")
+            btn = "Atualizar agora…"
+        if kind != self._notice_kind:
+            self._notice_kind = kind
+            try:
+                self.notice_btn.clicked.disconnect()
+            except (RuntimeError, TypeError):
+                pass
+            if kind == "driver":
+                url = flasher.DRIVER_URL if chip == "CP210x" else flasher.CH340_URL
+                self.notice_btn.clicked.connect(lambda: webbrowser.open(url))
+            elif kind == "update":
+                self.notice_btn.clicked.connect(self._update_now)
+        self.notice_lbl.setText(text)
+        self.notice_btn.setText(btn)
+        self.notice.setVisible(bool(kind))
+
+    def _update_now(self) -> None:
+        st = getattr(self, "_last_status", None)
+        if st and st.transport == "usb" and st.port:
+            i = self.cb_flash_port.findData(st.port)
+            if i < 0:
+                self._refresh_flash_ports()
+                i = self.cb_flash_port.findData(st.port)
+            self.cb_flash_port.setCurrentIndex(max(0, i))
+            self.chk_full.setChecked(False)
+            self._flash_clicked()
+        else:
+            QMessageBox.information(self, "Atualizar firmware",
+                                    "A atualização é feita pelo cabo USB. Plugue o painel por USB e use "
+                                    "Conexão e modos → Firmware do painel.")
 
     def _on_media(self, state, art) -> None:
         from desktop.media.bridge import media_message

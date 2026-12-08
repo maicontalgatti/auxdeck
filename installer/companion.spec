@@ -2,11 +2,11 @@
 # Uso: pyinstaller installer/companion.spec --noconfirm  (a partir da raiz do projeto)
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 
-hidden = collect_submodules("winrt") + ["serial.tools.list_ports_windows"]
+hidden = collect_submodules("winrt") + collect_submodules("esptool") + ["serial.tools.list_ports_windows"]
 
 a = Analysis(
     [str(ROOT / "installer" / "entry.py")],
@@ -15,7 +15,8 @@ a = Analysis(
         (str(ROOT / "assets" / "fonts"), "assets/fonts"),
         (str(ROOT / "assets" / "layouts"), "assets/layouts"),
         (str(ROOT / "assets" / "presets"), "assets/presets"),
-    ],
+        (str(ROOT / "assets" / "firmware"), "assets/firmware"),
+    ] + collect_data_files("esptool"),
     hiddenimports=hidden,
     excludes=["tkinter", "matplotlib", "numpy", "pytest", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore",
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtMultimedia", "PySide6.QtPdf", "PySide6.QtCharts"],

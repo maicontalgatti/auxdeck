@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — 2026-12-08
+
+### Novo
+- **Instalador de arquivo único** `ESP32DesktopCompanion-0.6.0-Setup.exe`: por usuário, sem administrador,
+  atalhos no Menu Iniciar e na Área de Trabalho, iniciar com o Windows, desinstalar em *Aplicativos instalados*;
+  também atualiza mantendo configurações. Substitui o ZIP + `INSTALAR.bat`.
+- **Gravar/atualizar o firmware pelo app** (*Conexão e modos → Firmware do painel*): firmware e esptool embutidos,
+  sem Python/PlatformIO. Atualização mantém layouts e pareamentos; instalação nova apaga tudo antes.
+  Aviso “Atualizar agora…” quando o painel está numa versão mais antiga.
+- Aviso quando o chip USB do painel está plugado sem driver, com link oficial.
+- Manuais reescritos para o fluxo “1 arquivo + plugar o painel”.
+
 ## 0.5.0 — 2026-12-08
 
 ### Novo

@@ -1,15 +1,12 @@
 # Instalação, gravação, pareamento e uso
 
-## 1. Aplicativo no Windows (sem administrador)
+## 1. Aplicativo no Windows (um arquivo, sem administrador)
 
-**Pelo pacote:** extraia `ESP32DesktopCompanion-0.5.0-win64.zip` e rode
-
-```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1            # adicione -Autostart para iniciar com o Windows
-```
-
-Instala em `%LOCALAPPDATA%\Programs\ESP32DesktopCompanion` e cria o atalho no Menu Iniciar.
-Desinstalar: `uninstall.ps1` (use `-Purge` para apagar também configurações e logs).
+**Uso normal:** rode `ESP32DesktopCompanion-<versão>-Setup.exe` (Releases) → **Sim**. Instala por usuário em
+`%LOCALAPPDATA%\Programs\ESP32DesktopCompanion`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
+o Windows” e registra em *Aplicativos instalados*. Rodar o Setup de uma versão nova atualiza mantendo
+configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Passo a passo ilustrado:
+[PC-DO-AMIGO.md](PC-DO-AMIGO.md).
 
 **Pelo código-fonte (desenvolvimento):**
 
@@ -19,8 +16,12 @@ python -m venv .venv
 .venv\Scripts\python -m desktop.app            # app
 .venv\Scripts\python -m simulator              # simulador do display
 .venv\Scripts\python -m pytest                 # testes
-scripts\build_app.ps1                          # executável + pacote .zip
+scripts\build_app.ps1                          # testes + firmware + programa + dist\...-Setup.exe
 ```
+
+O `build_app.ps1` compila o firmware, junta bootloader/partições/aplicativo numa imagem única
+(`tools/merge_firmware.py` → `assets/firmware/companion.bin`), empacota o programa (PyInstaller) e gera o
+instalador de arquivo único (`installer/setup_main.py`, só biblioteca padrão, com o programa dentro).
 
 | Arquivo | Local |
 |---|---|
@@ -28,10 +29,18 @@ scripts\build_app.ps1                          # executável + pacote .zip
 | Logs (rotativos, 3 × 1 MB) | `%LOCALAPPDATA%\ESP32DesktopCompanion\logs\app.log` |
 | Iniciar com o Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (opção na aba “Conexão e modos”) |
 
-## 2. Firmware (substitui o firmware atual do ESP32)
+## 2. Firmware
 
-> A gravação **apaga o firmware do projeto anterior** que está no ESP32. Por isso o script exige um backup
-> completo da flash (4 MB) antes, e oferece `restore` para voltar exatamente ao estado anterior.
+**Pelo programa (recomendado, sem ferramentas):** *Conexão e modos → Firmware do painel* → porta USB →
+**Gravar firmware no ESP32…**. O programa leva o firmware da mesma versão e usa o esptool embutido (460 800 baud,
+~30 s).
+
+* **Atualização** (o painel já roda o companion): grava só a imagem; layouts e pareamentos ficam.
+  Quando o painel está numa versão mais antiga, a aba *Painel* mostra **Atualizar agora…**.
+* **Instalação nova** (ESP32 vazio ou com outro firmware): apaga a flash inteira antes.
+  ⚠️ O firmware anterior se perde — faça backup antes se precisar dele (abaixo).
+
+**Pela linha de comando (desenvolvimento):**
 
 ```powershell
 scripts\firmware.ps1 build                         # compila
@@ -40,8 +49,10 @@ scripts\firmware.ps1 flash   -Port COM5            # grava o companion
 scripts\firmware.ps1 restore -Port COM5 -File backups\esp32_....bin   # se quiser voltar
 ```
 
-Se o Windows mostrar “CP2102 USB to UART Bridge Controller” com erro de driver, instale o *CP210x Universal Windows Driver* da Silicon Labs (requer administrador; só é necessário para gravar por USB — o uso diário por Bluetooth não precisa dele). A porta USB aparece como “Silicon Labs CP210x” / “USB-SERIAL CH340/CH9102” no Gerenciador de Dispositivos.
-Feche o app desktop antes de gravar (ele pode estar usando a porta).
+**Driver USB:** o painel usa CP2102 (Silicon Labs) ou CH340/CH9102. Com internet, o Windows Update instala o
+driver sozinho ao plugar. Se o chip aparecer sem driver, o programa mostra um aviso com o link oficial (instalar
+exige administrador). Sem administrador, use o Bluetooth — não precisa de driver.
+Feche o app antes de gravar pela linha de comando (ele usa a porta).
 
 ## 3. Pareamento Bluetooth (uma vez)
 
@@ -77,5 +88,6 @@ também no Windows.
 | Pareamento falha imediatamente | Janela de pareamento fechada (já existe PC pareado): segure BOOT 3 s. Remova o dispositivo antigo no Windows. |
 | Tela branca após gravar | Pinagem diferente da esperada — ver `hardware.md`. |
 | “Captura indisponível” | Pacotes `winrt-*` ausentes (só no modo código-fonte). |
+| Gravar firmware: “o ESP32 não respondeu” | Segure BOOT, clique em Gravar e solte BOOT quando começar. |
 | Sem capa | O player não publicou miniatura (acontece alguns segundos após trocar de faixa); o display mostra o placeholder. |
 | Bluetooth/USB bloqueado por política da empresa | O app não contorna políticas; use o outro transporte, se permitido. |

@@ -4,8 +4,9 @@ Painel de mesa com ESP32 + TFT 3,2" (320×240) que mostra **a música do Spotify
 título, artista, progresso —, **painel de corrida para jogos** (AC, ACC, AMS2, iRacing), **aviso de volume**
 do Windows, além de telas de hardware, relógio e ambiente.
 
-> 🚀 **Vai usar em outro PC?** Siga o [passo a passo ilustrado](docs/PC-DO-AMIGO.md): baixar o ZIP em
-> *Releases* → dois cliques em `INSTALAR.bat` → plugar o painel. Comunicação **local** por
+> 🚀 **Vai usar em outro PC?** Um arquivo só: baixe `ESP32DesktopCompanion-<versão>-Setup.exe` em *Releases* →
+> dois cliques → plugar o painel no USB. Sem administrador, sem Python; o firmware do painel vai dentro do
+> programa. [Passo a passo ilustrado](docs/PC-DO-AMIGO.md). Comunicação **local** por
 **Bluetooth Classic (SPP)** ou **USB**: sem Wi-Fi, sem IP, sem portas de rede, sem API do Spotify, sem Premium.
 
 ![Tela Spotify](docs/img/screens/spotify.png)
@@ -16,7 +17,7 @@ do Windows, além de telas de hardware, relógio e ambiente.
 
 *(prévias geradas pelo simulador com a mesma especificação de layout e as mesmas fontes do firmware)*
 
-**Editor de telas com 13 modelos prontos**: painéis de corrida no estilo de injeção programável (quadros de
+**Editor de telas no estilo do Studio do ShiftLight** (27 componentes, camadas, regras de cor e visibilidade) **com 13 modelos prontos**: painéis de corrida no estilo de injeção programável (quadros de
 sensor com alarme, LEDs de troca, arco de RPM), Spotify, PC e relógio, mais *Meus modelos*, desfazer/refazer,
 copiar/colar, ímã e alinhamento — veja [docs/layout.md](docs/layout.md#editor-de-telas-e-modelos-prontos).
 
@@ -36,10 +37,10 @@ Spotify → sessão multimídia do Windows (GSMTC) → app (PySide6) → Bluetoo
 
 ## Início rápido
 
-1. **App**: extraia o pacote e rode `install.ps1` (sem administrador) — ou, pelo código,
+1. **App**: rode o `...-Setup.exe` (sem administrador) — ou, pelo código,
    `python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt && .venv\Scripts\python -m desktop.app`.
-2. **Firmware**: `scripts\firmware.ps1 backup -Port COMx` (preserva o firmware atual) e depois
-   `scripts\firmware.ps1 flash -Port COMx`.
+2. **Firmware**: no app, *Conexão e modos → Firmware do painel → Gravar* (painel no USB). Pela linha de comando:
+   `scripts\firmware.ps1 backup -Port COMx` (preserva o firmware atual) e `scripts\firmware.ps1 flash -Port COMx`.
 3. **Pareamento**: Windows → Bluetooth → Adicionar → *ESP32-Companion-XXXX* → confira o código no display e
    aperte **BOOT**.
 

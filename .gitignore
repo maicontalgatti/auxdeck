@@ -7,3 +7,4 @@ firmware/.pio/
 backups/
 .pytest_cache/
 *.spec.bak
+assets/firmware/
