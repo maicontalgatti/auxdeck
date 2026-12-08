@@ -136,3 +136,48 @@ def test_layout_ack_event():
         assert [e for e in events if e.get("ref") == "layout"][0]["ok"] is True
     finally:
         link.stop()
+
+
+def _noisy_art():
+    import random
+    rnd = random.Random(7)
+    img = Image.frombytes("RGB", (200, 200), bytes(rnd.randrange(256) for _ in range(200 * 200 * 3)))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return prepare_artwork(buf.getvalue(), (160, 160), max_bytes=P.IMG_MAX_SIZE, quality=90)
+
+
+def test_artwork_over_bluetooth_fits_esp32_512_byte_queue():
+    """Regressão: pelo Bluetooth a capa falhava (rajada de 4 KB numa fila de 512 B que descarta o excesso)."""
+    dev = EmulatedDevice()
+    dev.rx_limit = 512
+    link = DeviceLink(lambda: [("COM4", "bluetooth")], opener=Harness([dev]).opener)
+    art = _noisy_art()
+    assert len(art.jpeg) > 4 * P.IMG_CHUNK_SIZE
+    link.add_artwork(art)
+    link.start()
+    try:
+        assert wait(lambda: link.connected)
+        link.set_media({"type": "media", "title": "bt", "artwork_id": P.art_id_to_str(art.art_id)})
+        assert wait(lambda: art.art_id in dev.art_cache, timeout=10)
+        assert dev.art_cache[art.art_id] == art.jpeg
+        assert dev.rx_dropped == 0
+    finally:
+        link.stop()
+
+
+def test_bluetooth_writes_are_sliced():
+    from desktop.communication.link import BT_SLICE, _PacedSerial
+
+    class Sink:
+        def __init__(self):
+            self.writes = []
+
+        def write(self, d):
+            self.writes.append(len(d))
+            return len(d)
+
+    s = Sink()
+    naps = []
+    assert _PacedSerial(s, sleep=naps.append).write(b"x" * 4100) == 4100
+    assert max(s.writes) <= BT_SLICE and sum(s.writes) == 4100 and len(naps) == len(s.writes) - 1

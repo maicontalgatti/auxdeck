@@ -33,6 +33,10 @@ class EmulatedDevice:
         self.closed = False
         self.silent = False          # não responde nada
         self.drop_rate = 0.0         # descarta quadros recebidos
+        self.rx_limit = 0            # >0: imita a fila de 512 B do BluetoothSerial (descarta o excesso da rajada)
+        self.rx_dropped = 0
+        self._burst_t = 0.0
+        self._burst_n = 0
         self.corrupt_rate = 0.0      # corrompe bytes enviados ao PC
         self.rng = random.Random(1234)
         self.received: list[dict] = []
@@ -62,6 +66,15 @@ class EmulatedDevice:
     def write(self, data: bytes) -> int:
         if self.closed:
             raise PortClosed("porta fechada")
+        if self.rx_limit:
+            now = time.monotonic()
+            if now - self._burst_t > 0.01:   # o loop do ESP32 esvaziou a fila
+                self._burst_t, self._burst_n = now, 0
+            room = max(0, self.rx_limit - self._burst_n)
+            self._burst_n += len(data)
+            if len(data) > room:
+                self.rx_dropped += len(data) - room
+                data = data[:room]
         for fr in self._dec.feed(data):
             if self.drop_rate and self.rng.random() < self.drop_rate:
                 continue

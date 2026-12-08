@@ -30,6 +30,13 @@ HW_MIN_INTERVAL = 1.0
 TIME_RESYNC = 600.0
 ART_ACK_TIMEOUT = 2.5
 ART_MAX_RETRIES = 4
+# Bluetooth: o BluetoothSerial do ESP32 (core 2.0.17) tem fila de recepção de só 512 bytes e DESCARTA o
+# excesso. Capas vão em blocos pequenos, um por vez (cada bloco espera o ACK), e escritas grandes (layouts de até
+# 4 KB) saem fatiadas com um respiro para o loop do ESP32 esvaziar a fila.
+BT_IMG_CHUNK = 256
+BT_IMG_WINDOW = 1
+BT_SLICE = 256
+BT_SLICE_GAP = 0.015
 DEVICE_APP_ID = "esp32-companion"
 
 
@@ -78,6 +85,33 @@ class _ArtXfer:
     last_tx: float = 0.0
     retries: int = 0
     t0: float = field(default_factory=time.monotonic)
+    chunk: int = P.IMG_CHUNK_SIZE
+    window: int = P.IMG_WINDOW
+
+
+class _PacedSerial:
+    """Envolve a porta Bluetooth: fatia escritas grandes para não estourar a fila de 512 B do ESP32."""
+
+    def __init__(self, ser, slice_size: int = BT_SLICE, gap: float = BT_SLICE_GAP, sleep=time.sleep):
+        self._ser, self._slice, self._gap, self._sleep = ser, slice_size, gap, sleep
+
+    def write(self, data: bytes) -> int:
+        n = 0
+        for i in range(0, len(data), self._slice):
+            if i:
+                self._sleep(self._gap)
+            n += self._ser.write(data[i:i + self._slice]) or 0
+        return n
+
+    def read(self, size: int = 1) -> bytes:
+        return self._ser.read(size)
+
+    def close(self) -> None:
+        self._ser.close()
+
+    @property
+    def in_waiting(self) -> int:
+        return getattr(self._ser, "in_waiting", 0)
 
 
 class DeviceLink:
@@ -220,6 +254,8 @@ class DeviceLink:
         log.info("abrindo %s (%s)", port, transport)
         try:
             ser = self._opener(port)
+            if transport == "bluetooth":
+                ser = _PacedSerial(ser)
         except Exception as exc:
             self._set_status(last_error=f"{port}: {exc}")
             log.info("não abriu %s: %s", port, exc)
@@ -402,6 +438,8 @@ class DeviceLink:
                 art_id = self._art_requests.pop(0)
                 art = self._artworks.get(art_id)
                 if art is not None:
+                    if self.status.transport == "bluetooth":
+                        return _ArtXfer(art, chunk=BT_IMG_CHUNK, window=BT_IMG_WINDOW)
                     return _ArtXfer(art)
                 log.info("ESP32 pediu capa %08x que não está mais disponível", art_id)
         return None
@@ -423,8 +461,8 @@ class DeviceLink:
         if x.acked < 0:
             return x
         size = len(art.jpeg)
-        while x.sent < size and x.sent < x.acked + P.IMG_WINDOW * P.IMG_CHUNK_SIZE:
-            chunk = art.jpeg[x.sent:x.sent + P.IMG_CHUNK_SIZE]
+        while x.sent < size and x.sent < x.acked + x.window * x.chunk:
+            chunk = art.jpeg[x.sent:x.sent + x.chunk]
             ser.write(P.encode_img_chunk(art.art_id, x.sent, chunk))
             x.sent += len(chunk)
             x.last_tx = now

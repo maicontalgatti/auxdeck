@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 — 2026-12-08
+
+### Corrigido
+- **Capa do álbum não aparecia pelo Bluetooth** (pelo USB funcionava). A fila de recepção do Bluetooth do ESP32
+  tem só 512 bytes e descarta o excesso; o app mandava a capa em rajadas de 4 KB. Agora, pelo Bluetooth, a capa
+  vai em blocos de 256 B confirmados um a um e escritas grandes (layouts) saem fatiadas. Validado no ESP32 real:
+  capas de ~19 KB em ~3 s, 0 erros. O firmware não mudou (só o número da versão).
+
 ## 0.7.0 — 2026-12-08
 
 ### Novo
