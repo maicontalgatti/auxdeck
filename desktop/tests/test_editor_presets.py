@@ -252,3 +252,53 @@ def test_copy_paste_multiple(editor):
     assert ed.canvas.selection() == [n, n + 1]
     ed._remove()
     assert len(ed.layout["widgets"]) == n
+
+
+# --- biblioteca de componentes e camadas (Studio do ShiftLight) -----------------------------------
+def test_library_items_validate_and_use_known_keys():
+    from desktop.layout_editor.library import LIBRARY
+    from desktop.layout_editor.model import validate_layout
+    assert len(LIBRARY) == 27
+    for it in LIBRARY:
+        items = it.make(10, 10, 320, 240)
+        validate_layout({"v": 1, "screen": "telemetry", "widgets": items})
+        for w in items:
+            keys = [w.get("bind"), w.get("maxk")] + [c["f"] for c in w.get("rules", []) + w.get("vis", [])]
+            assert all(k in KNOWN_KEYS for k in keys if k), (it.key, keys)
+    flash = [i for i in LIBRARY if i.key == "flash"][0].make(0, 0, 240, 320)[0]
+    assert (flash["w"], flash["h"]) == (240, 320)  # tela inteira também em retrato
+
+
+def test_add_library_item_and_layers_order(editor):
+    ed = editor
+    ed._switch("telemetry")
+    ed._new()
+    ed._add_item("speed", 30, 40)  # composto: 2 elementos
+    assert len(ed.layout["widgets"]) == 2 and ed.canvas.selection() == [0, 1]
+    assert ed.layout["widgets"][0]["x"] == 30 and ed.layout["widgets"][0]["y"] == 40
+    # camadas: a de cima primeiro
+    assert ed.list.item(0).data(256) == 1
+    ed._toggle_at(1, "lock")
+    assert ed.layout["widgets"][1]["lock"] is True
+    ed._reorder(1, -1)
+    assert ed.layout["widgets"][0]["name"] == "km/h"
+
+
+def test_device_layout_strips_editor_fields():
+    from desktop.layout_editor.model import device_layout
+    lay = {"v": 1, "screen": "clock", "name": "Meu", "desc": "x",
+           "widgets": [{"type": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "name": "Fundo", "lock": True}]}
+    d = device_layout(lay)
+    assert "name" not in d and "desc" not in d
+    assert d["widgets"][0] == {"type": "rect", "x": 0, "y": 0, "w": 5, "h": 5}
+    assert lay["widgets"][0]["name"] == "Fundo"  # original intacto
+
+
+def test_hidden_widgets_are_not_hit(editor):
+    from PySide6.QtCore import QPoint
+    ed = editor
+    ed._switch("telemetry")
+    ed._new()
+    ed._insert({"type": "rect", "x": 0, "y": 0, "w": 50, "h": 50, "visible": False})
+    ed.canvas.set_selection([])
+    assert ed.canvas._hit(QPoint(10, 10)) == -1

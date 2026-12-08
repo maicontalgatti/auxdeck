@@ -1,7 +1,7 @@
 ; Inno Setup 6 — instalador por usuário (sem administrador). Opcional: requer o Inno Setup
 ; instalado (não incluído). Compile após o PyInstaller: iscc installer\companion.iss
 #define AppName "ESP32 Desktop Companion"
-#define AppVersion "0.4.0"
+#define AppVersion "0.5.0"
 
 [Setup]
 AppId={{6B1F1C1E-5D2A-4C55-9C8E-ESP32COMPANION}

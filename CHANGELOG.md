@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 — 2026-12-08
+
+### Novo
+- Editor no formato do **Studio do ShiftLight**: biblioteca de **27 componentes** (arrastar ou duplo clique;
+  compostos geram vários elementos), camadas com ▲ ▼ ocultar/travar, barra Novo/Salvar como/Importar/Exportar,
+  6 botões de alinhamento, zoom 100–400 %, grade 2–16 px + Encaixar, prévia “Sem dados”, 8 alças de
+  redimensionar, nome livre por componente.
+- Seletor de dados com todos os 68 campos de telemetria do modelo (agrupados como no Studio).
+- Firmware: fontes **Números 64 px** e **Marcha 140 px**; raio até 160.
+
+### Corrigido
+- Fonte de 140 px reiniciava o ESP32: o LovyanGFX copia cada glifo para a pilha (`alloca`); glifos grandes agora
+  são desenhados direto da flash.
+- Layout grande com muitas regras era recusado (“NoMemory”): o firmware não lê mais o JSON do layout duas vezes.
+
 ## 0.4.0 — 2026-12-08
 
 ### Novo

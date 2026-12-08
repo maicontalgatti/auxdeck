@@ -2,16 +2,59 @@
   "_comment": "Fontes do display (índice usado no layout). Fonte única para firmware (tools/gen_fonts.py) e simulador.",
   "file": "Figtree-Variable.ttf",
   "fonts": {
-    "1": {"size": 13, "weight": 500, "charset": "text", "name": "pequena"},
-    "2": {"size": 16, "weight": 500, "charset": "text", "name": "normal"},
-    "3": {"size": 21, "weight": 700, "charset": "text", "name": "título"},
-    "4": {"size": 30, "weight": 700, "charset": "text", "name": "grande"},
-    "5": {"size": 52, "weight": 600, "charset": "text", "name": "relógio"},
-    "6": {"size": 88, "weight": 300, "charset": "digits", "name": "gigante (só números)"}
+    "1": {
+      "size": 13,
+      "weight": 500,
+      "charset": "text",
+      "name": "pequena"
+    },
+    "2": {
+      "size": 16,
+      "weight": 500,
+      "charset": "text",
+      "name": "normal"
+    },
+    "3": {
+      "size": 21,
+      "weight": 700,
+      "charset": "text",
+      "name": "título"
+    },
+    "4": {
+      "size": 30,
+      "weight": 700,
+      "charset": "text",
+      "name": "grande"
+    },
+    "5": {
+      "size": 52,
+      "weight": 600,
+      "charset": "text",
+      "name": "relógio"
+    },
+    "6": {
+      "size": 88,
+      "weight": 300,
+      "charset": "digits",
+      "name": "gigante (só números)"
+    },
+    "7": {
+      "size": 64,
+      "weight": 600,
+      "charset": "digits",
+      "name": "números 64 (só números)"
+    },
+    "8": {
+      "size": 140,
+      "weight": 600,
+      "charset": "gear",
+      "name": "marcha 140 (só marcha)"
+    }
   },
   "charsets": {
     "text": "ascii+latin1+extras",
-    "digits": "0123456789:.,-+%° /NR"
+    "digits": "0123456789:.,-+%° /NR",
+    "gear": " 0123456789RN-"
   },
   "extras": "…•–—‘’“”€"
 }

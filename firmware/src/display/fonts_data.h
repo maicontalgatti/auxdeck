@@ -15,3 +15,7 @@ extern const uint8_t kFontVlw5[];  // 52px peso 600 (relógio)
 constexpr size_t kFontVlw5Len = 220470;
 extern const uint8_t kFontVlw6[];  // 88px peso 300 (gigante (só números))
 constexpr size_t kFontVlw6Len = 52930;
+extern const uint8_t kFontVlw7[];  // 64px peso 600 (números 64 (só números))
+constexpr size_t kFontVlw7Len = 29547;
+extern const uint8_t kFontVlw8[];  // 140px peso 600 (marcha 140 (só marcha))
+constexpr size_t kFontVlw8Len = 103300;

@@ -99,6 +99,27 @@ KEY_GROUPS: dict[str, dict[str, str]] = {
         **{f"tel.brake_temp_{p}_c": f"Temp. freio {n} °C" for p, n in (("fl", "DE"), ("fr", "DD"), ("rl", "TE"), ("rr", "TD"))},
     },
 }
+
+
+def _add_raw_telemetry() -> None:
+    """Todos os campos do modelo de telemetria (mesma lista do Studio do ShiftLight) como `tel.<campo>`."""
+    try:
+        from ..games.fields import FIELDS
+    except ImportError:  # pragma: no cover
+        return
+    known = {k for g in KEY_GROUPS.values() for k in g}
+    dest = {"engine": "Motor (jogo)", "vehicle": "Carro (jogo)", "fuel": "Carro (jogo)", "race": "Corrida (jogo)",
+            "tyres": "Pneus e freios (jogo)"}
+    KEY_GROUPS["Motor (jogo)"].setdefault("tel.gear_num", "Marcha (número: -1 = R, 0 = N)")
+    for f in FIELDS:
+        key = f"tel.{f['key']}"
+        if key in known or f["key"] == "gear":
+            continue
+        label = f["label"] + (f" ({f['unit']})" if f.get("unit") else "")
+        KEY_GROUPS.setdefault(dest.get(f["group"], "Outros (jogo)"), {})[key] = label
+
+
+_add_raw_telemetry()
 KNOWN_KEYS = {k: v for g in KEY_GROUPS.values() for k, v in g.items()}
 
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -112,9 +133,23 @@ def _utf8_len(s: str) -> int:
     return len(s.encode("utf-8"))
 
 
+EDITOR_ONLY_LAYOUT = ("name", "desc")
+EDITOR_ONLY_WIDGET = ("name", "lock")
+
+
+def device_layout(layout: dict) -> dict:
+    """Cópia sem os campos que só o editor usa (nome, descrição, trava): é o que vai ao ESP32."""
+    out = {k: v for k, v in layout.items() if k not in EDITOR_ONLY_LAYOUT}
+    if isinstance(layout.get("widgets"), list):
+        out["widgets"] = [{k: v for k, v in w.items() if k not in EDITOR_ONLY_WIDGET} if isinstance(w, dict) else w
+                          for w in layout["widgets"]]
+    return out
+
+
 def validate_layout(layout: dict) -> None:
-    """Levanta LayoutError com a mesma regra do firmware."""
-    raw = json.dumps(layout, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    """Levanta LayoutError com a mesma regra do firmware (nome/descrição/trava do editor não contam)."""
+    raw = json.dumps(device_layout(layout) if isinstance(layout, dict) else layout, ensure_ascii=False,
+                     separators=(",", ":")).encode("utf-8")
     if len(raw) > MAX_LAYOUT_BYTES:
         raise LayoutError(f"layout com {len(raw)} B excede {MAX_LAYOUT_BYTES} B")
     if not isinstance(layout, dict):
@@ -175,8 +210,8 @@ def _validate_widget(i: int, w: dict, sw: int = SCREEN_W, sh: int = SCREEN_H, po
     hh = n("h", 1, sh, 10)
     if x + ww > sw or y + hh > sh:
         raise LayoutError(f"{wid}: sai da tela ({x},{y} {ww}x{hh})")
-    n("font", 1, 6, 2)
-    n("radius", 0, 60, 0)
+    n("font", 1, 8, 2)
+    n("radius", 0, 160, 0)
     for key in ("color", "color2", "bg"):
         v = w.get(key)
         if v is not None and not (isinstance(v, str) and _COLOR_RE.match(v)):

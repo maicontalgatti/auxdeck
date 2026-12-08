@@ -1,7 +1,7 @@
 # Levar o painel para outro PC (passo a passo)
 
 > **O que você leva:** o painel (ESP32 + tela, já gravado — não precisa gravar nada de novo), um **cabo USB
-> de dados** e o arquivo **`ESP32DesktopCompanion-0.4.0-win64.zip`** (aba *Releases* do repositório, ou num
+> de dados** e o arquivo **`ESP32DesktopCompanion-0.5.0-win64.zip`** (aba *Releases* do repositório, ou num
 > pendrive). Nada de Python, nada de programação, nada de administrador.
 
 ```mermaid
@@ -28,12 +28,12 @@ flowchart LR
 
 ## 1. Baixar e extrair
 
-1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-0.4.0-win64.zip` → *Download*.
+1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-0.5.0-win64.zip` → *Download*.
    (Repositório privado: baixe logado na sua conta e leve num pendrive, ou adicione o amigo como colaborador.)
 2. Clique com o botão direito no ZIP → **Extrair tudo…** → **Extrair**.
 
 ```
-📁 ESP32DesktopCompanion-0.4.0-win64
+📁 ESP32DesktopCompanion-0.5.0-win64
  ├── 📁 ESP32DesktopCompanion      ← o programa (não precisa abrir)
  ├── 📄 INSTALAR.bat               ← ① clique aqui
  ├── 📄 DESINSTALAR.bat

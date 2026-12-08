@@ -433,7 +433,8 @@ static void handleLayout(Channel* ch, JsonObjectConst m) {
   }
   size_t n = serializeJson(m["layout"], layoutJson, sizeof(layoutJson));
   char err[96] = "";
-  bool ok = n > 0 && n < sizeof(layoutJson) && parseLayout(layoutJson, n, scratchLayout, err, sizeof(err));
+  bool ok = n > 0 && n < sizeof(layoutJson) &&
+            parseLayoutObj(m["layout"].as<JsonObjectConst>(), n, scratchLayout, err, sizeof(err));
   if (ok && strcmp(scratchLayout.screen, scr) != 0) {
     ok = false;
     snprintf(err, sizeof(err), "layout é da tela '%s'", scratchLayout.screen);

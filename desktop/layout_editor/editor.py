@@ -11,56 +11,28 @@ import json
 import time
 from typing import Callable
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QMimeData, QSize, Qt, QTimer
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,
                                QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget,
                                QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .canvas import LayoutCanvas, pil_to_qpixmap
-from .model import (KEY_GROUPS, MAX_LAYOUT_BYTES, MAX_WIDGETS, SCREEN_LABELS, SCREEN_W, SCREENS,
-                    WIDGET_LABELS, WIDGET_TYPES, LayoutError, clone, new_widget, screen_size, validate_layout)
+from .canvas import DRAG_MIME, LayoutCanvas, pil_to_qpixmap
+from .library import GROUPS as LIB_GROUPS
+from .library import LIBRARY, LIBRARY_BY_KEY
+from .model import (KEY_GROUPS, MAX_LAYOUT_BYTES, MAX_WIDGETS, SCREEN_LABELS, SCREENS,
+                    WIDGET_LABELS, WIDGET_TYPES, LayoutError, clone, device_layout, new_widget, screen_size,
+                    validate_layout)
 from .presets import Preset, all_presets, delete_user_preset, sample_art, sample_values, save_user_preset
 from .props_panel import PropertiesPanel
 from .render import PreviewRenderer, SimValues
 
 TYPE_LABELS = WIDGET_LABELS
-FONT_LABELS = {1: "1 — pequena (13 px)", 2: "2 — normal (16 px)", 3: "3 — título (21 px)",
-               4: "4 — grande (30 px)", 5: "5 — relógio (52 px)", 6: "6 — gigante, só números (88 px)"}
 CLIP_MARK = "esp32-companion-widget"
 HISTORY_MAX = 100
 MARGIN = 8
-
-# Quais propriedades cada tipo usa (o resto fica escondido) e rótulos específicos.
-COMMON = {"id", "type", "x", "y", "w", "h", "visible"}
-PROPS = {
-    "text": {"font", "color", "bg", "bind", "text", "placeholder", "align", "scroll"},
-    "artwork": {"radius"},
-    "progress": {"color", "color2", "bg", "bind", "max", "warn"},
-    "bar": {"color", "color2", "bg", "bind", "max", "warn", "radius"},
-    "rect": {"color", "radius"},
-    "link": {"color", "bg"},
-    "play": {"color", "color2", "bg"},
-    "eq": {"color", "color2", "bg"},
-    "pulse": {"color", "bg"},
-    "tile": {"font", "color", "color2", "bg", "bind", "text", "placeholder", "align", "label", "warn", "low",
-             "radius"},
-    "gauge": {"font", "color", "color2", "bg", "bind", "text", "label", "max", "warn", "radius"},
-    "shift": {"color", "color2", "bg", "bind", "max", "low", "warn", "n", "radius"},
-}
-LABELS = {
-    "default": {"color": "Cor", "color2": "Cor 2 / trilho", "bg": "Fundo", "radius": "Raio", "warn": "Alerta ≥",
-                "low": "Alerta <", "max": "Máximo", "text": "Texto/modelo", "label": "Rótulo", "n": "Segmentos"},
-    "tile": {"color": "Cor do valor", "color2": "Cor do alarme", "bg": "Fundo do quadro", "warn": "Alarme ≥",
-             "low": "Alarme <"},
-    "gauge": {"color2": "Cor do trilho", "radius": "Espessura", "text": "Texto no centro"},
-    "shift": {"color": "Cor do corte (pisca)", "color2": "LED apagado", "low": "Acende a partir de",
-              "warn": "Pisca a partir de"},
-    "play": {"color2": "Cor pausado"},
-    "eq": {"color2": "Cor parado"},
-}
 
 
 # --- seletor de dados ----------------------------------------------------------------------
@@ -265,6 +237,74 @@ class PresetGallery(QDialog):
 
 
 # --- editor ----------------------------------------------------------------------------------
+class ComponentTree(QTreeWidget):
+    """Biblioteca de componentes: arraste para a tela ou dê duplo clique."""
+
+    def __init__(self, on_add):
+        super().__init__()
+        self.setHeaderHidden(True)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        self.setIndentation(10)
+        self.setToolTip("Arraste para a tela ou dê duplo clique")
+        for g in LIB_GROUPS + ["Este projeto"]:
+            top = QTreeWidgetItem([g])
+            f = top.font(0)
+            f.setBold(True)
+            top.setFont(0, f)
+            top.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.addTopLevelItem(top)
+            if g == "Este projeto":
+                items = [(f"type:{t}", WIDGET_LABELS[t]) for t in
+                         ("tile", "gauge", "shift", "bar", "progress", "artwork", "play", "eq", "link", "pulse")]
+            else:
+                items = [(i.key, i.label) for i in LIBRARY if i.group == g]
+            for key, label in items:
+                it = QTreeWidgetItem([label])
+                it.setData(0, Qt.ItemDataRole.UserRole, key)
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled)
+                top.addChild(it)
+            top.setExpanded(g != "Este projeto")
+        self.itemDoubleClicked.connect(lambda it, _c: it.data(0, Qt.ItemDataRole.UserRole) and
+                                       on_add(it.data(0, Qt.ItemDataRole.UserRole), 20, 20))
+
+    def mimeData(self, items):
+        md = QMimeData()
+        key = items[0].data(0, Qt.ItemDataRole.UserRole) if items else None
+        if key:
+            md.setData(DRAG_MIME, key.encode())
+        return md
+
+    def mimeTypes(self):
+        return [DRAG_MIME]
+
+
+class LayerRow(QWidget):
+    """Linha da lista de camadas: nome + ▲ ▼ ●/◌ 🔒/🔓 (como no Studio)."""
+
+    def __init__(self, w: dict, on_up, on_down, on_hide, on_lock):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(4, 0, 2, 0)
+        lay.setSpacing(1)
+        name = QLabel(w.get("name") or w.get("id") or w["type"])
+        name.setToolTip(f"{w.get('id', '')} — {WIDGET_LABELS.get(w['type'], w['type'])}")
+        if not w.get("visible", True):
+            name.setStyleSheet("color:#777")
+        lay.addWidget(name, 1)
+        for text, tip, fn in (("▲", "Trazer para frente", on_up), ("▼", "Enviar para trás", on_down),
+                              ("◌" if not w.get("visible", True) else "●",
+                               "Mostrar" if not w.get("visible", True) else "Ocultar", on_hide),
+                              ("🔒" if w.get("lock") else "🔓", "Destravar" if w.get("lock") else "Travar", on_lock)):
+            b = QToolButton()
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setAutoRaise(True)
+            b.setFixedSize(22, 20)
+            b.clicked.connect(fn)
+            lay.addWidget(b)
+
+
 class LayoutEditor(QWidget):
     def __init__(self, layouts: dict[str, dict], values: SimValues,
                  on_save: Callable[[dict], None], on_send: Callable[[dict], bool],
@@ -280,7 +320,7 @@ class LayoutEditor(QWidget):
         self._last_tag: tuple[str, float] | None = None
         self._saved: dict[str, str] = {s: self._dump(s) for s in self.layouts}
 
-        # dados da prévia: reais (do PC) / exemplo / corrida simulada
+        # dados da prévia: reais (do PC) / exemplo / corrida simulada / sem dados
         self.real_values = values
         self.real_artwork = None
         self.sample_values = sample_values()
@@ -297,72 +337,80 @@ class LayoutEditor(QWidget):
         self._geom_debounce.setInterval(150)
         self._geom_debounce.timeout.connect(self._load_props)
         self.canvas.edit_started.connect(lambda: self._checkpoint())
-        self.canvas.grid = 4
+        self.canvas.item_dropped.connect(self._add_item)
 
         self._build_toolbar()
+
+        # esquerda: Componentes + Camadas
+        self.components = ComponentTree(self._add_item)
         self.list = QListWidget()
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.itemSelectionChanged.connect(self._select_from_list)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(lambda p: self._context_menu(self.list.mapToGlobal(p)))
+        left = QVBoxLayout()
+        h = QLabel("<b>Componentes</b>")
+        left.addWidget(h)
+        left.addWidget(self.components, 3)
+        left.addWidget(QLabel("<b>Camadas</b>"))
+        left.addWidget(self.list, 2)
+        left_w = QWidget()
+        left_w.setLayout(left)
+        left_w.setFixedWidth(240)
+
+        # centro: tela + status + envio
         self.canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(lambda p: self._context_menu(self.canvas.mapToGlobal(p)))
-        self.panel = PropertiesPanel(self._patch, self._patch_layout, lambda: self.canvas.values)
-        scroll = QScrollArea()
-        scroll.setWidget(self.panel)
-        scroll.setWidgetResizable(True)
-        scroll.setMinimumWidth(400)
-        self.props_scroll = scroll
-
-        right = QVBoxLayout()
-        right.addWidget(QLabel("Camadas (de baixo para cima; Ctrl/Shift+clique seleciona vários)"))
-        right.addWidget(self.list, 1)
-        right.addWidget(scroll, 3)
-
+        canvas_scroll = QScrollArea()
+        canvas_scroll.setWidget(self.canvas)
+        canvas_scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        canvas_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.msg = QLabel()
         self.msg.setWordWrap(True)
-        bottom = QHBoxLayout()
-        for text, fn in (("Importar…", self._import), ("Exportar…", self._export),
-                         ("Restaurar padrão", self._reset)):
-            b = QPushButton(text)
-            b.clicked.connect(fn)
-            bottom.addWidget(b)
-        bottom.addStretch(1)
-        for text, fn, primary in (("Salvar", self._save, False), ("Salvar e enviar ao ESP32", self._send, True),
+        send = QHBoxLayout()
+        send.addWidget(QLabel("Enviar ao painel:"))
+        for text, fn, primary in (("Salvar e enviar ao ESP32", self._send, True),
+                                  ("Restaurar padrão", self._reset, False),
                                   ("Restaurar no ESP32", self._device_reset, False)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             if primary:
                 b.setStyleSheet("font-weight:bold")
-            bottom.addWidget(b)
-
-        left = QVBoxLayout()
-        left.addWidget(self.canvas, 0, Qt.AlignmentFlag.AlignTop)
-        left.addLayout(self.view_row)
-        hint = QLabel("Arraste para mover · alça verde redimensiona · Shift+clique ou arrastar no vazio seleciona "
-                      "vários · ímã encaixa em bordas/centros (linha rosa; Alt = livre) · setas = 1 px, Shift = 10 px · "
-                      "Ctrl+Z/Ctrl+Y · Ctrl+C/V (entre telas também) · Ctrl+D duplicar · Ctrl+A tudo · Del remover · "
-                      "Esc limpa seleção · botão direito = mais opções")
+            send.addWidget(b)
+        send.addStretch(1)
+        hint = QLabel("Arraste para mover · alças redimensionam · Shift+clique ou arrastar no vazio seleciona vários · "
+                      "guia rosa = encaixe (Alt = livre) · setas 1 px, Shift 10 px · Ctrl+Z/Y · Ctrl+C/V · Ctrl+D · "
+                      "Ctrl+A · Del · Esc · botão direito = mais opções")
         hint.setStyleSheet("color:#888")
         hint.setWordWrap(True)
-        hint.setMaximumWidth(SCREEN_W * 2 + 2)
-        left.addWidget(hint)
-        left.addWidget(self.msg)
-        left.addStretch(1)
+        center = QVBoxLayout()
+        center.addWidget(canvas_scroll, 1)
+        center.addWidget(self.msg)
+        center.addLayout(send)
+        center.addWidget(hint)
+
+        # direita: propriedades
+        self.panel = PropertiesPanel(self._patch, self._patch_layout, lambda: self.canvas.values)
+        scroll = QScrollArea()
+        scroll.setWidget(self.panel)
+        scroll.setWidgetResizable(True)
+        scroll.setFixedWidth(400)
+        self.props_scroll = scroll
+
         main = QHBoxLayout()
-        main.addLayout(left, 0)
-        main.addLayout(right, 1)
+        main.addWidget(left_w)
+        main.addLayout(center, 1)
+        main.addWidget(scroll)
         outer = QVBoxLayout(self)
         outer.addLayout(self.top1)
         outer.addLayout(self.top2)
         outer.addLayout(main, 1)
-        outer.addLayout(bottom)
 
         for seq, fn in ((QKeySequence.StandardKey.Undo, self.undo), (QKeySequence.StandardKey.Redo, self.redo),
                         ("Ctrl+Shift+Z", self.redo), (QKeySequence.StandardKey.Copy, self._copy),
                         (QKeySequence.StandardKey.Paste, self._paste), ("Ctrl+D", self._duplicate),
-                        (QKeySequence.StandardKey.Delete, self._remove), ("Ctrl+S", self._save),
-                        ("PgUp", lambda: self._move(1)), ("PgDown", lambda: self._move(-1)),
+                        (QKeySequence.StandardKey.Delete, self._remove), ("Backspace", self._remove),
+                        ("Ctrl+S", self._save), ("PgUp", lambda: self._move(1)), ("PgDown", lambda: self._move(-1)),
                         (QKeySequence.StandardKey.SelectAll, self._select_all)):
             sc = QShortcut(QKeySequence(seq), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -383,83 +431,123 @@ class LayoutEditor(QWidget):
         return b
 
     def _build_toolbar(self) -> None:
+        self.doc_name = QLabel()
+        self.doc_name.setStyleSheet("font-weight:bold; font-size:14px; padding-right:8px")
         self.screen_box = QComboBox()
         for s in SCREENS:
             self.screen_box.addItem(SCREEN_LABELS[s], s)
         self.screen_box.currentIndexChanged.connect(lambda _i: self._switch(self.screen_box.currentData()))
+
+        self.top1 = QHBoxLayout()
+        self.top1.addWidget(self.doc_name)
+        self.top1.addWidget(QLabel("Tela:"))
+        self.top1.addWidget(self.screen_box)
+        self.b_undo = self._tool("↶", self.undo, "Desfazer (Ctrl+Z)")
+        self.b_redo = self._tool("↷", self.redo, "Refazer (Ctrl+Y)")
+        self.b_dup = self._tool("Duplicar", self._duplicate, "Ctrl+D")
+        self.b_del = self._tool("Excluir", self._remove, "Delete")
+        items = [self._tool("Novo", self._new, "Tela em branco"), self._tool("Salvar", self._save, "Ctrl+S"),
+                 self._tool("Salvar como", self._save_as_preset, "Guarda em Meus modelos"),
+                 self._tool("Importar", self._import), self._tool("Exportar", self._export), None,
+                 self.b_undo, self.b_redo, self.b_dup, self.b_del, None]
+        self.align_btns = []
+        for mode, icon, tip in (("left", "⇤", "Alinhar à esquerda"), ("hcenter", "↔", "Centralizar na horizontal"),
+                                ("right", "⇥", "Alinhar à direita"), ("top", "⤒", "Alinhar no topo"),
+                                ("vcenter", "↕", "Centralizar na vertical"), ("bottom", "⤓", "Alinhar embaixo")):
+            b = self._tool(icon, lambda _c=False, m=mode: self._align(m),
+                           tip + " (um: na tela · vários: entre si)")
+            self.align_btns.append(b)
+            items.append(b)
+        items.append(None)
+        for it in items:
+            if it is None:
+                sep = QLabel("│")
+                sep.setStyleSheet("color:#555")
+                self.top1.addWidget(sep)
+            else:
+                self.top1.addWidget(it)
+        self.zoom_box = QComboBox()
+        for z in (1, 1.5, 2, 2.5, 3, 4):
+            self.zoom_box.addItem(f"{int(z * 100)}%", z)
+        self.zoom_box.setCurrentIndex(2)
+        self.zoom_box.currentIndexChanged.connect(lambda _i: self.canvas.set_zoom(self.zoom_box.currentData()))
+        self.top1.addWidget(QLabel("Zoom"))
+        self.top1.addWidget(self.zoom_box)
+        self.grid_chk = QCheckBox("Grade")
+        self.grid_chk.setChecked(True)
+        self.grid_chk.toggled.connect(lambda v: (setattr(self.canvas, "show_grid", bool(v)), self.canvas.update()))
+        self.grid_box = QComboBox()
+        for g in (2, 4, 5, 8, 10, 16):
+            self.grid_box.addItem(f"{g}px", g)
+        self.grid_box.setCurrentIndex(3)
+        self.grid_box.currentIndexChanged.connect(lambda _i: self._set_grid())
+        self.snap_chk = QCheckBox("Encaixar")
+        self.snap_chk.setChecked(True)
+        self.snap_chk.setToolTip("Arredonda posição e tamanho na grade (bordas/centros sempre encaixam; Alt = livre)")
+        self.snap_chk.toggled.connect(lambda v: setattr(self.canvas, "snap_grid", bool(v)))
+        self.data_box = QComboBox()
+        self.data_box.addItem("Valores de teste", "sample")
+        self.data_box.addItem("Ao vivo (dados do PC/jogo)", "real")
+        self.data_box.addItem("Corrida simulada", "race")
+        self.data_box.addItem("Sem dados", "none")
+        self.data_box.setCurrentIndex(1)
+        self.data_box.currentIndexChanged.connect(lambda _i: self._set_data_mode())
+        for w in (self.grid_chk, self.grid_box, self.snap_chk, QLabel("Dados"), self.data_box):
+            self.top1.addWidget(w)
+        self.top1.addStretch(1)
+
+        # segunda linha: recursos deste projeto
+        add_menu = QMenu(self)
+        for t in WIDGET_TYPES:
+            add_menu.addAction(WIDGET_LABELS[t], lambda t=t: self._add(t))
+        more_align = QMenu(self)
+        for text, mode in (("Largura total (com margem)", "fullw"), ("Tela inteira", "full"),
+                           ("Arredondar posição na grade", "grid")):
+            more_align.addAction(text, lambda mode=mode: self._align(mode))
         gallery = QPushButton("🎨 Modelos prontos…")
         gallery.setStyleSheet("font-weight:bold")
         gallery.clicked.connect(self._open_gallery)
-        save_tpl = QPushButton("Salvar como modelo…")
-        save_tpl.clicked.connect(self._save_as_preset)
-
-        add_menu = QMenu(self)
-        groups = (("Texto e formas", ("text", "rect")),
-                  ("Painel de corrida / injeção", ("tile", "gauge", "shift")),
-                  ("Barras", ("bar", "progress")),
-                  ("Música e ícones", ("artwork", "play", "eq", "link", "pulse")))
-        for title, types in groups:
-            sec = add_menu.addSection(title)
-            sec.setEnabled(False)
-            for t in types:
-                add_menu.addAction(TYPE_LABELS[t], lambda t=t: self._add(t))
-
-        align_menu = QMenu(self)
-        for text, mode in (("⇤ Alinhar à esquerda", "left"), ("↔ Centralizar na horizontal", "hcenter"),
-                           ("⇥ Alinhar à direita", "right"), (None, None), ("⤒ Alinhar no topo", "top"),
-                           ("↕ Centralizar na vertical", "vcenter"), ("⤓ Alinhar embaixo", "bottom"), (None, None),
-                           ("Largura total (com margem)", "fullw"), ("Tela inteira", "full"),
-                           ("Arredondar posição na grade", "grid")):
-            if text is None:
-                align_menu.addSeparator()
-            else:
-                align_menu.addAction(text, lambda mode=mode: self._align(mode))
-        align_menu.addSection("Um elemento: em relação à tela · vários: em relação à seleção")
-
-        self.grid_box = QComboBox()
-        for label, g in (("Grade: livre", 0), ("Grade: 2 px", 2), ("Grade: 4 px", 4), ("Grade: 8 px", 8),
-                         ("Grade: 16 px", 16)):
-            self.grid_box.addItem(label, g)
-        self.grid_box.setCurrentIndex(2)
-        self.grid_box.currentIndexChanged.connect(lambda _i: self._set_grid())
-        self.snap_chk = QCheckBox("Ímã")
-        self.snap_chk.setChecked(True)
-        self.snap_chk.setToolTip("Encaixa nas bordas e centros dos outros elementos e da tela")
-        self.snap_chk.toggled.connect(lambda v: setattr(self.canvas, "snap_edges", bool(v)))
         self.outline_chk = QCheckBox("Contornos")
         self.outline_chk.setChecked(True)
         self.outline_chk.toggled.connect(lambda v: (setattr(self.canvas, "show_outlines", bool(v)),
                                                     self.canvas.update()))
-        self.data_box = QComboBox()
-        self.data_box.addItem("Prévia: dados reais do PC", "real")
-        self.data_box.addItem("Prévia: dados de exemplo", "sample")
-        self.data_box.addItem("Prévia: corrida simulada", "race")
-        self.data_box.currentIndexChanged.connect(lambda _i: self._set_data_mode())
-
-        self.top1 = QHBoxLayout()
-        self.top1.addWidget(QLabel("Tela:"))
-        self.top1.addWidget(self.screen_box)
-        self.top1.addWidget(gallery)
-        self.top1.addWidget(save_tpl)
-        self.top1.addStretch(1)
-        self.top1.addWidget(self.data_box)
-
         self.top2 = QHBoxLayout()
-        self.b_undo = self._tool("↶ Desfazer", self.undo, "Ctrl+Z")
-        self.b_redo = self._tool("↷ Refazer", self.redo, "Ctrl+Y")
-        for b in (self._tool("＋ Adicionar", menu=add_menu, tip="Novo elemento"), self.b_undo, self.b_redo,
+        for b in (gallery, self._tool("＋ Elemento ▾", menu=add_menu, tip="Elemento primitivo"),
                   self._tool("Copiar", self._copy, "Ctrl+C"), self._tool("Colar", self._paste, "Ctrl+V"),
-                  self._tool("Duplicar", self._duplicate, "Ctrl+D"), self._tool("Remover", self._remove, "Del"),
-                  self._tool("▲ Frente", lambda: self._move(1), "Desenhar por cima (PgUp)"),
-                  self._tool("▼ Trás", lambda: self._move(-1), "Desenhar por baixo (PgDown)"),
-                  self._tool("Alinhar ▾", menu=align_menu)):
+                  self._tool("▲ Frente", lambda: self._move(1), "PgUp"),
+                  self._tool("▼ Trás", lambda: self._move(-1), "PgDown"),
+                  self._tool("Mais alinhamentos ▾", menu=more_align), self.outline_chk):
             self.top2.addWidget(b)
         self.top2.addStretch(1)
-        self.view_row = QHBoxLayout()
-        self.view_row.addWidget(self.grid_box)
-        self.view_row.addWidget(self.snap_chk)
-        self.view_row.addWidget(self.outline_chk)
-        self.view_row.addStretch(1)
+
+    def _update_doc_name(self) -> None:
+        dirty = self._dump() != self._saved.get(self.screen)
+        name = self.layout.get("name") or SCREEN_LABELS[self.screen]
+        self.doc_name.setText(name + (" •" if dirty else ""))
+        has = bool(self.canvas.selection())
+        for b in [self.b_dup, self.b_del] + self.align_btns:
+            b.setEnabled(has)
+
+    def _new(self) -> None:
+        self._checkpoint()
+        self.layouts[self.screen] = {"v": 1, "screen": self.screen, "bg": "#000000", "widgets": []}
+        self.canvas.set_selection([])
+        self.canvas.set_layout(self.layout)
+        self._refresh_list()
+        self._load_props()
+        self._validate()
+
+    def _add_item(self, key: str, x: int = 20, y: int = 20) -> None:
+        """Adiciona um componente da biblioteca (ou um elemento primitivo `type:<tipo>`)."""
+        if key.startswith("type:"):
+            w = new_widget(key[5:])
+            w["x"], w["y"] = x, y
+            self._insert(w)
+            return
+        item = LIBRARY_BY_KEY.get(key)
+        if item:
+            sw, sh = self._dims()
+            self._insert(*item.make(int(x), int(y), sw, sh))
 
     # -- propriedades (painel do ShiftLight) ------------------------------------------------------
     @property
@@ -498,7 +586,7 @@ class LayoutEditor(QWidget):
                     w[k] = clone(v) if isinstance(v, (list, dict)) else v
             if {"x", "y", "w", "h"} & changes.keys():
                 self._clamp(w)
-        if {"id", "bind", "text", "label", "visible", "lock"} & changes.keys():
+        if {"id", "name", "bind", "text", "label", "visible", "lock"} & changes.keys():
             self._refresh_list(keep=True)
         self.canvas.update()
         self._validate()
@@ -576,41 +664,50 @@ class LayoutEditor(QWidget):
 
     # -- lista ---------------------------------------------------------------------------------
     def _refresh_list(self, keep: bool = False) -> None:
+        """Camadas: a de cima (desenhada por último) primeiro, como no Studio."""
         self.list.blockSignals(True)
         self.list.clear()
-        for w in self.layout["widgets"]:
-            label = f"{w.get('id') or '(sem id)'} — {TYPE_LABELS.get(w['type'], w['type'])}"
-            detail = w.get("label") or w.get("text") or w.get("bind")
-            if detail:
-                label += f"  [{detail}]"
-            flags = ("  ◌ oculto" if not w.get("visible", True) else "") + ("  🔒" if w.get("lock") else "") + \
-                    ("  ⚑" if w.get("rules") or w.get("vis") else "")
-            it = QListWidgetItem(label + flags)
-            if not w.get("visible", True):
-                it.setForeground(QColor("#777"))
+        ws = self.layout["widgets"]
+        for i in range(len(ws) - 1, -1, -1):
+            w = ws[i]
+            it = QListWidgetItem()
+            it.setData(Qt.ItemDataRole.UserRole, i)
+            it.setSizeHint(QSize(0, 24))
             self.list.addItem(it)
+            self.list.setItemWidget(it, LayerRow(w, lambda _c=False, i=i: self._reorder(i, 1),
+                                                 lambda _c=False, i=i: self._reorder(i, -1),
+                                                 lambda _c=False, i=i: self._toggle_at(i, "visible"),
+                                                 lambda _c=False, i=i: self._toggle_at(i, "lock")))
         self._sync_list_selection()
         self.list.blockSignals(False)
+        self._update_doc_name()
+
+    def _row_of(self, idx: int) -> int:
+        return len(self.layout["widgets"]) - 1 - idx
 
     def _sync_list_selection(self) -> None:
         self.list.blockSignals(True)
         self.list.clearSelection()
         for i in self.canvas.selection():
-            if i < self.list.count():
-                self.list.item(i).setSelected(True)
-        if self.canvas.sel >= 0 and self.canvas.sel < self.list.count():
-            self.list.setCurrentRow(self.canvas.sel, self.list.selectionModel().SelectionFlag.NoUpdate)
+            r = self._row_of(i)
+            if 0 <= r < self.list.count():
+                self.list.item(r).setSelected(True)
+        if 0 <= self.canvas.sel < len(self.layout["widgets"]):
+            self.list.setCurrentRow(self._row_of(self.canvas.sel), self.list.selectionModel().SelectionFlag.NoUpdate)
         self.list.blockSignals(False)
 
     def _selection_changed(self) -> None:
         self._sync_list_selection()
         self._load_props()
+        self._update_doc_name()
 
     def _select_from_list(self) -> None:
-        rows = sorted(self.list.row(it) for it in self.list.selectedItems())
-        cur = self.list.currentRow()
-        self.canvas.set_selection(rows, cur if cur in rows else None)
+        idxs = sorted(it.data(Qt.ItemDataRole.UserRole) for it in self.list.selectedItems())
+        cur = self.list.currentItem()
+        cur_i = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
+        self.canvas.set_selection(idxs, cur_i if cur_i in idxs else None)
         self._load_props()
+        self._update_doc_name()
 
     def _select_all(self) -> None:
         self.canvas.set_selection([i for i, w in enumerate(self.layout["widgets"]) if not w.get("lock")])
@@ -632,11 +729,12 @@ class LayoutEditor(QWidget):
         # telemetria sem jogo aberto: prévia com corrida simulada para não ficar tudo "--"
         if screen == "telemetry" and self.data_box.currentData() == "real" and \
                 not any(k.startswith("tel.") for k in self.real_values.store):
-            self.data_box.setCurrentIndex(2)
+            self.data_box.setCurrentIndex(self.data_box.findData("race"))
 
     # -- prévia --------------------------------------------------------------------------------
     def _set_data_mode(self) -> None:
         mode = self.data_box.currentData()
+        self.canvas.no_data = mode == "none"
         self.canvas.values = self.real_values if mode == "real" else self.sample_values
         self.canvas.artwork = self.real_artwork if mode == "real" else sample_art()
         if mode == "race":
@@ -705,6 +803,7 @@ class LayoutEditor(QWidget):
         for c in items:
             c["x"] += 8
             c["y"] += 8
+            c["name"] = f"{c.get('name') or c.get('id') or c['type']} (cópia)"[:60]
         if items:
             self._insert(*items)
 
@@ -792,6 +891,38 @@ class LayoutEditor(QWidget):
         self.canvas.update()
         self._validate()
 
+    def _reorder(self, i: int, d: int) -> None:
+        ws = self.layout["widgets"]
+        j = i + d
+        if 0 <= i < len(ws) and 0 <= j < len(ws):
+            self._checkpoint()
+            sel = self.canvas.selection()
+            ws[i], ws[j] = ws[j], ws[i]
+            swap = {i: j, j: i}
+            self.canvas.set_selection([swap.get(k, k) for k in sel], swap.get(self.canvas.sel, self.canvas.sel))
+            self._refresh_list(keep=True)
+            self.canvas.update()
+
+    def _toggle_at(self, i: int, key: str) -> None:
+        ws = self.layout["widgets"]
+        if not 0 <= i < len(ws):
+            return
+        self._checkpoint()
+        w = ws[i]
+        if key == "visible":
+            if w.get("visible", True):
+                w["visible"] = False
+            else:
+                w.pop("visible", None)
+        elif w.get("lock"):
+            w.pop("lock", None)
+        else:
+            w["lock"] = True
+        self._refresh_list(keep=True)
+        self._load_props()
+        self.canvas.update()
+        self._validate()
+
     def _toggle(self, key: str) -> None:
         ws = self._selected()
         if not ws:
@@ -826,16 +957,18 @@ class LayoutEditor(QWidget):
     def _validate(self) -> bool:
         try:
             validate_layout(self.layout)
-            size = len(json.dumps(self.layout, ensure_ascii=False, separators=(",", ":")).encode())
+            size = len(json.dumps(device_layout(self.layout), ensure_ascii=False, separators=(",", ":")).encode())
             dirty = self._dump() != self._saved.get(self.screen)
             self.msg.setStyleSheet("color:#1DB954")
-            self.msg.setText(f"Layout válido · {len(self.layout['widgets'])}/{MAX_WIDGETS} elementos · "
-                             f"{size} de {MAX_LAYOUT_BYTES} bytes" + (" · não salvo" if dirty else ""))
-            return True
+            self.msg.setText(f"✓ válido · {size} de {MAX_LAYOUT_BYTES} bytes · {len(self.layout['widgets'])}/"
+                             f"{MAX_WIDGETS} componentes" + (" · não salvo" if dirty else ""))
+            ok = True
         except LayoutError as exc:
             self.msg.setStyleSheet("color:#E22134")
-            self.msg.setText(f"Inválido: {exc}")
-            return False
+            self.msg.setText(f"⚠ {exc}")
+            ok = False
+        self._update_doc_name()
+        return ok
 
     # -- modelos -------------------------------------------------------------------------------
     def _open_gallery(self) -> None:

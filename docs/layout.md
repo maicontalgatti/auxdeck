@@ -41,12 +41,13 @@ A mesma especificação é usada pelo firmware (`layout_model.cpp`), pelo editor
 | `gauge` | **arco de 270°** (RPM, CPU…) com texto no centro (ex.: marcha) e rótulo; acima de `warn` o arco fica laranja | `bind`, `max`, `warn`, `color`, `color2` (trilho), `radius` (espessura), `text`, `font`, `label` |
 | `shift` | **luz de troca em LEDs**: acendem de `low` (padrão 60 % de `max`) até `warn` (padrão 95 %) em verde → amarelo → vermelho (50/30/20 %); a partir de `warn` todos **piscam** (~8 Hz) na cor `color` | `bind` (ex.: `tel.rpm_pct`), `max`, `low`, `warn`, `n` (1–24 segmentos), `color`, `color2` (LED apagado), `radius` |
 
-Campos comuns: `id` (≤15 bytes), `x, y, w, h` (dentro de 320×240), `visible` (padrão `true`), `bg`
+Campos comuns: `id` (≤15 bytes), `name` (nome livre no editor, até 60), `lock` (travado no editor), `x, y, w, h`
+(dentro de 320×240), `radius` (0–160), `visible` (padrão `true`), `bg`
 (padrão = fundo da tela). Elementos são desenhados na ordem da lista.
 
 | Campo | Regra |
 |---|---|
-| `font` | 1 pequena 13 px · 2 normal 16 px · 3 título 21 px negrito · 4 grande 30 px · 5 relógio 52 px · 6 gigante 88 px (só números, `:` `.` `%` `°` `N` `R`) |
+| `font` | 1 pequena 13 px · 2 normal 16 px · 3 título 21 px negrito · 4 grande 30 px · 5 relógio 52 px · 6 gigante 88 px (só números, `:` `.` `%` `°` `N` `R`) · 7 números 64 px · 8 marcha 140 px (só `0-9 R N -`) |
 | cores | `#RRGGBB` |
 | `align` | `left`, `center`, `right` |
 | `scroll` | texto maior que a caixa rola suavemente (pausa de 1,8 s, ~32 px/s); sem `scroll`, é cortado com `...` |
@@ -102,6 +103,16 @@ Aba **Editor de telas** do app:
   **grade** (2/4/8/16 px). Segure **Alt** para mover livre.
 - **Dado (bind)**: botão **…** abre a lista de todas as chaves por grupo, com descrição, busca e o valor atual;
   **+{…}** insere uma chave no texto.
+- **Igual ao Studio do ShiftLight**: barra com Novo · Salvar · Salvar como · Importar · Exportar · ↶ ↷ ·
+  Duplicar · Excluir · ⇤ ↔ ⇥ ⤒ ↕ ⤓ · Zoom (100–400 %) · Grade + tamanho (2–16 px) · Encaixar · Dados (valores de
+  teste / ao vivo / corrida simulada / sem dados); à esquerda **Componentes** (arraste para a tela ou duplo
+  clique) e **Camadas** (de cima para baixo, com ▲ ▼ ● ocultar 🔒 travar); 8 alças para redimensionar.
+- **Componentes** (os mesmos do Studio): Texto estático/dinâmico · Retângulo · Círculo · Indicador de marcha ·
+  Velocímetro digital/analógico · Conta-giros circular · Barra de RPM · Shift light segmentado / LEDs redondos /
+  circular · Flash de tela na troca · Barra de combustível · Temperatura · Pressão · Acelerador e freio · ABS ·
+  TC · DRS · Limitador de pit · Bandeira · Cronômetro · Última/melhor volta · Delta · Posição · Monitor de pneus.
+  Em "Este projeto" ficam os elementos próprios (quadro de sensor, capa, ▶/❚❚, equalizador, conexão…).
+- Nome, descrição e trava ficam só no PC: não são enviados ao ESP32 nem contam nos 4096 bytes.
 - **Seleção múltipla**: Shift+clique, arrastar na área vazia (caixa de seleção), Ctrl+A ou Ctrl/Shift na lista
   de camadas. Mover, setas, copiar/colar, duplicar, remover e alinhar valem para todos; com vários selecionados
   o **Alinhar** usa a caixa da seleção (com um só, usa a tela).

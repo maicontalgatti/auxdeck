@@ -156,7 +156,11 @@ bool parseLayout(const char* json, size_t len, Layout& out, char* err, size_t er
   JsonDocument doc;
   DeserializationError e = deserializeJson(doc, json, len);
   if (e) FAIL("JSON inválido: %s", e.c_str());
-  JsonObjectConst root = doc.as<JsonObjectConst>();
+  return parseLayoutObj(doc.as<JsonObjectConst>(), len, out, err, errCap);
+}
+
+bool parseLayoutObj(JsonObjectConst root, size_t len, Layout& out, char* err, size_t errCap) {
+  if (len > MAX_LAYOUT_BYTES) FAIL("layout com %u B excede %u B", (unsigned)len, MAX_LAYOUT_BYTES);
   if (root.isNull()) FAIL("layout deve ser um objeto");
   if (!(root["v"] | 0) || root["v"].as<int>() != 1) FAIL("versão de layout não suportada");
   memset(&out, 0, sizeof(out));
@@ -194,8 +198,8 @@ bool parseLayout(const char* json, size_t len, Layout& out, char* err, size_t er
     if (!getInt(o, "w", 1, SW, 10, &ww, err, errCap, wid)) return false;
     if (!getInt(o, "h", 1, SH, 10, &hh, err, errCap, wid)) return false;
     if (x + ww > SW || y + hh > SH) FAIL("%s: sai da tela (%d,%d %dx%d)", wid, x, y, ww, hh);
-    if (!getInt(o, "font", 1, 6, 2, &font, err, errCap, wid)) return false;
-    if (!getInt(o, "radius", 0, 60, 0, &radius, err, errCap, wid)) return false;
+    if (!getInt(o, "font", 1, 8, 2, &font, err, errCap, wid)) return false;
+    if (!getInt(o, "radius", 0, 160, 0, &radius, err, errCap, wid)) return false;
     w.x = x; w.y = y; w.w = ww; w.h = hh;
     w.font = font;
     w.radius = radius;

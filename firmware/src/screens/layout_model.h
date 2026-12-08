@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <ArduinoJson.h>
+
 #include "config.h"
 
 enum WidgetType : uint8_t {
@@ -113,6 +115,9 @@ struct Layout {
 
 // Converte JSON em Layout validando tudo. Em erro, devolve false e preenche `err`.
 bool parseLayout(const char* json, size_t len, Layout& out, char* err, size_t errCap);
+// Mesmo que parseLayout, sobre um objeto já lido (evita um segundo documento JSON na RAM).
+// `len` = tamanho do JSON serializado (limite MAX_LAYOUT_BYTES).
+bool parseLayoutObj(JsonObjectConst root, size_t len, Layout& out, char* err, size_t errCap);
 
 const char* widgetTypeName(uint8_t t);
 

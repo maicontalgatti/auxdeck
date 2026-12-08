@@ -1,21 +1,24 @@
-"""Canvas de prévia (320x240 ou 240x320, escala 2x): usado pelo editor e pelo simulador.
+"""Canvas de prévia (320x240 ou 240x320, com zoom): usado pelo editor e pelo simulador.
 
-Edição: clique seleciona · Shift+clique soma/remove da seleção · arrastar no vazio seleciona por área ·
-arrastar move (todos os selecionados) · alça verde redimensiona · ímã nas bordas/centros e grade.
+Edição (como no Studio do ShiftLight): clique seleciona · Shift+clique soma/remove · arrastar no vazio
+seleciona por área · arrastar move todos os selecionados · 8 alças redimensionam · encaixe automático nas
+bordas/centros (guia rosa) e, com "Encaixar", na grade · componentes da biblioteca podem ser soltos aqui.
 """
 
 from __future__ import annotations
 
 from PIL import Image
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from .model import screen_size
 from .render import PreviewRenderer, SimValues
 
-SNAP_PX = 4
-HANDLE = 5  # px de tela (lógicos)
+SNAP_PX = 4   # px na tela do PC (dividido pelo zoom)
+HANDLE = 8    # alças: px na tela do PC
+SEL = QColor("#4DA3FF")
+DRAG_MIME = "application/x-companion-item"
 
 
 def pil_to_qpixmap(img: Image.Image) -> QPixmap:
@@ -30,8 +33,9 @@ class LayoutCanvas(QWidget):
     selection_changed = Signal()      # seleção (um ou vários) mudou
     geometry_changed = Signal(int)
     edit_started = Signal()           # antes de arrastar/mover com teclado (ponto de desfazer)
+    item_dropped = Signal(str, int, int)  # componente da biblioteca solto em (x, y)
 
-    def __init__(self, values: SimValues, editable: bool = True, scale: int = 2, parent=None):
+    def __init__(self, values: SimValues, editable: bool = True, scale: float = 2, parent=None):
         super().__init__(parent)
         self.values = values
         self.editable = editable
@@ -43,8 +47,11 @@ class LayoutCanvas(QWidget):
         self.show_outlines = editable
         self.offline_overlay = False
         self.post_render = None  # função(img) desenhada por cima (ex.: aviso de volume)
-        self.grid = 0            # grade magnética em px (0 = livre)
+        self.grid = 8            # tamanho da grade (px)
+        self.show_grid = editable
+        self.snap_grid = True    # "Encaixar": arredonda na grade
         self.snap_edges = True   # encaixa nas bordas/centros dos outros elementos e da tela
+        self.no_data = False     # prévia "sem dados"
         self._guides: list[tuple[str, int]] = []
         self._renderer = PreviewRenderer()
         self._drag: tuple | None = None
@@ -53,6 +60,7 @@ class LayoutCanvas(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self._resize_to_layout()
         self.setMouseTracking(True)
+        self.setAcceptDrops(editable)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.update)
         self._timer.start(40)
@@ -76,11 +84,16 @@ class LayoutCanvas(QWidget):
         self.selected.emit(self.sel)
         self.selection_changed.emit()
 
-    def _resize_to_layout(self) -> None:
+    def _resize_to_layout(self, force: bool = False) -> None:
         sw, sh = screen_size(self.layout_data)
-        if (sw, sh) != (self._sw, self._sh):
+        if force or (sw, sh) != (self._sw, self._sh):
             self._sw, self._sh = sw, sh
-            self.setFixedSize(sw * self.scale + 2, sh * self.scale + 2)
+            self.setFixedSize(int(sw * self.scale) + 2, int(sh * self.scale) + 2)
+
+    def set_zoom(self, z: float) -> None:
+        self.scale = z
+        self._resize_to_layout(force=True)
+        self.update()
 
     def set_layout(self, layout: dict) -> None:
         self.layout_data = layout
@@ -92,7 +105,11 @@ class LayoutCanvas(QWidget):
         self.update()
 
     def snapshot(self) -> Image.Image:
-        img = self._renderer.render(self.layout_data, self.values, self.artwork)
+        if self.no_data:
+            from .render import SimValues as _SV
+            img = self._renderer.render(self.layout_data, _SV(link=getattr(self.values, "link", "bt")), None)
+        else:
+            img = self._renderer.render(self.layout_data, self.values, self.artwork)
         if self.post_render:
             self.post_render(img)
         return img
@@ -102,54 +119,84 @@ class LayoutCanvas(QWidget):
         self._resize_to_layout()
         p = QPainter(self)
         sw, sh, s = self._sw, self._sh, self.scale
-        img = self.snapshot()
-        pm = pil_to_qpixmap(img).scaled(sw * s, sh * s)
+        W, H = int(sw * s), int(sh * s)
+        pm = pil_to_qpixmap(self.snapshot()).scaled(W, H, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                                     Qt.TransformationMode.FastTransformation)
         p.drawPixmap(1, 1, pm)
         p.setPen(QPen(QColor("#3a3a3a"), 1))
-        p.drawRect(0, 0, sw * s + 1, sh * s + 1)
-        if self.editable and self.grid >= 4:
-            p.setPen(QPen(QColor(255, 255, 255, 18), 1))
-            for gx in range(0, sw, self.grid):
-                p.drawLine(1 + gx * s, 1, 1 + gx * s, sh * s)
-            for gy in range(0, sh, self.grid):
-                p.drawLine(1, 1 + gy * s, sw * s, 1 + gy * s)
+        p.drawRect(0, 0, W + 1, H + 1)
+        if self.editable and self.show_grid and self.grid >= 2:
+            p.setPen(QPen(QColor(255, 255, 255, 20), 1))
+            for gx in range(self.grid, sw, self.grid):
+                p.drawLine(QPointF(1 + gx * s, 1), QPointF(1 + gx * s, H))
+            for gy in range(self.grid, sh, self.grid):
+                p.drawLine(QPointF(1, 1 + gy * s), QPointF(W, 1 + gy * s))
+        widgets = self.layout_data.get("widgets", [])
+        sel = set(self.selection())
+        if self.show_outlines:
+            p.setPen(QPen(QColor(255, 255, 255, 46), 1, Qt.PenStyle.DashLine))
+            for i, w in enumerate(widgets):
+                if i not in sel and w.get("visible", True):
+                    p.drawRect(self._wrect(w))
+        p.setPen(QPen(SEL, 1))
+        for i in sel:
+            p.drawRect(self._wrect(widgets[i]))
+        if self.editable and len(sel) > 1:  # caixa do grupo
+            p.setPen(QPen(SEL, 1, Qt.PenStyle.DotLine))
+            p.drawRect(self._box_rect(sel))
+        if self.editable and len(sel) == 1 and not widgets[self.sel].get("lock"):
+            p.setPen(QPen(SEL, 1))
+            for _name, c in self._handles(widgets[self.sel]):
+                r = QRectF(c.x() - HANDLE / 2, c.y() - HANDLE / 2, HANDLE, HANDLE)
+                p.fillRect(r, QColor("#FFFFFF"))
+                p.drawRect(r)
         if self._guides:
-            p.setPen(QPen(QColor("#FF4FD8"), 1, Qt.PenStyle.DashLine))
+            p.setPen(QPen(QColor("#FF4DD2"), 1, Qt.PenStyle.DashLine))
             for axis, v in self._guides:
                 if axis == "x":
-                    p.drawLine(1 + v * s, 1, 1 + v * s, sh * s)
+                    p.drawLine(QPointF(1 + v * s, 1), QPointF(1 + v * s, H))
                 else:
-                    p.drawLine(1, 1 + v * s, sw * s, 1 + v * s)
-        widgets = self.layout_data.get("widgets", [])
-        if self.show_outlines:
-            p.setPen(QPen(QColor(255, 255, 255, 40), 1, Qt.PenStyle.DotLine))
-            for w in widgets:
-                p.drawRect(self._wrect(w))
-        for i in self.selection():
-            r = self._wrect(widgets[i])
-            p.setPen(QPen(QColor("#1DB954"), 2, Qt.PenStyle.SolidLine if i == self.sel else Qt.PenStyle.DashLine))
-            p.drawRect(r)
-            if self.editable and i == self.sel and not self.multi:
-                hs = HANDLE * s
-                p.fillRect(QRect(r.right() - hs + 1, r.bottom() - hs + 1, hs, hs), QColor("#1DB954"))
+                    p.drawLine(QPointF(1, 1 + v * s), QPointF(W, 1 + v * s))
         if self._band:
-            a, b = self._band
-            p.setPen(QPen(QColor("#1DB954"), 1, Qt.PenStyle.DashLine))
-            p.fillRect(self._band_rect_px(), QColor(29, 185, 84, 40))
+            p.setPen(QPen(SEL, 1))
+            p.fillRect(self._band_rect_px(), QColor(77, 163, 255, 30))
             p.drawRect(self._band_rect_px())
 
-    def _wrect(self, w) -> QRect:
+    def _box_rect(self, idxs) -> QRectF:
+        ws = [self.layout_data["widgets"][i] for i in idxs]
+        x0, y0 = min(w["x"] for w in ws), min(w["y"] for w in ws)
+        x1, y1 = max(w["x"] + w["w"] for w in ws), max(w["y"] + w["h"] for w in ws)
         s = self.scale
-        return QRect(1 + w["x"] * s, 1 + w["y"] * s, w["w"] * s, w["h"] * s)
+        return QRectF(1 + x0 * s - 2, 1 + y0 * s - 2, (x1 - x0) * s + 4, (y1 - y0) * s + 4)
+
+    def _handles(self, w) -> list[tuple[str, QPointF]]:
+        r = self._wrect(w)
+        x0, y0, x1, y1 = r.left(), r.top(), r.right(), r.bottom()
+        xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+        return [("nw", QPointF(x0, y0)), ("n", QPointF(xm, y0)), ("ne", QPointF(x1, y0)), ("e", QPointF(x1, ym)),
+                ("se", QPointF(x1, y1)), ("s", QPointF(xm, y1)), ("sw", QPointF(x0, y1)), ("w", QPointF(x0, ym))]
+
+    def _handle_at(self, pos) -> str | None:
+        ws = self.layout_data.get("widgets", [])
+        if not self.editable or len(self.selection()) != 1 or ws[self.sel].get("lock"):
+            return None
+        for name, c in self._handles(ws[self.sel]):
+            if abs(pos.x() - c.x()) <= HANDLE / 2 + 2 and abs(pos.y() - c.y()) <= HANDLE / 2 + 2:
+                return name
+        return None
+
+    def _wrect(self, w) -> QRectF:
+        s = self.scale
+        return QRectF(1 + w["x"] * s, 1 + w["y"] * s, w["w"] * s, w["h"] * s)
 
     def _band_rect(self) -> tuple[int, int, int, int]:
         a, b = self._band
         return min(a.x(), b.x()), min(a.y(), b.y()), max(a.x(), b.x()), max(a.y(), b.y())
 
-    def _band_rect_px(self) -> QRect:
+    def _band_rect_px(self) -> QRectF:
         x0, y0, x1, y1 = self._band_rect()
         s = self.scale
-        return QRect(1 + x0 * s, 1 + y0 * s, (x1 - x0) * s, (y1 - y0) * s)
+        return QRectF(1 + x0 * s, 1 + y0 * s, (x1 - x0) * s, (y1 - y0) * s)
 
     # -- mouse --------------------------------------------------------------------
     def _to_screen(self, pos) -> QPoint:
@@ -157,13 +204,13 @@ class LayoutCanvas(QWidget):
 
     def _hit(self, pt: QPoint) -> int:
         widgets = self.layout_data.get("widgets", [])
-        if 0 <= self.sel < len(widgets):  # o selecionado tem prioridade (inclui a alça)
-            w = widgets[self.sel]
-            if w["x"] <= pt.x() < w["x"] + w["w"] + 2 and w["y"] <= pt.y() < w["y"] + w["h"] + 2:
-                return self.sel
+        for i in self.selection():  # os selecionados têm prioridade
+            w = widgets[i]
+            if w["x"] <= pt.x() < w["x"] + w["w"] and w["y"] <= pt.y() < w["y"] + w["h"]:
+                return i
         for i in range(len(widgets) - 1, -1, -1):
             w = widgets[i]
-            if w.get("lock"):
+            if w.get("lock") or not w.get("visible", True):
                 continue
             if w["x"] <= pt.x() < w["x"] + w["w"] and w["y"] <= pt.y() < w["y"] + w["h"]:
                 return i
@@ -172,10 +219,16 @@ class LayoutCanvas(QWidget):
     def mousePressEvent(self, ev) -> None:
         if not self.editable or ev.button() != Qt.MouseButton.LeftButton:
             return
-        pt = self._to_screen(ev.position().toPoint())
+        pos = ev.position()
+        pt = self._to_screen(pos.toPoint())
+        widgets = self.layout_data["widgets"]
+        handle = self._handle_at(pos)
+        if handle:
+            self._drag = ("resize", pt, {self.sel: dict(widgets[self.sel])}, handle)
+            self._drag_started = False
+            return
         idx = self._hit(pt)
         shift = bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        widgets = self.layout_data["widgets"]
         if idx < 0:
             if not shift:
                 self.set_selection([])
@@ -201,12 +254,15 @@ class LayoutCanvas(QWidget):
         self._emit_selection()
         if widgets[idx].get("lock"):
             return
-        w = widgets[idx]
-        near = not self.multi and pt.x() >= w["x"] + w["w"] - HANDLE and pt.y() >= w["y"] + w["h"] - HANDLE
         origs = {i: dict(widgets[i]) for i in self.selection() if not widgets[i].get("lock")}
-        self._drag = ("resize" if near else "move", pt, origs)
+        self._drag = ("move", pt, origs, None)
         self._drag_started = False
         self.update()
+
+    _CURSORS = {"nw": Qt.CursorShape.SizeFDiagCursor, "se": Qt.CursorShape.SizeFDiagCursor,
+                "ne": Qt.CursorShape.SizeBDiagCursor, "sw": Qt.CursorShape.SizeBDiagCursor,
+                "n": Qt.CursorShape.SizeVerCursor, "s": Qt.CursorShape.SizeVerCursor,
+                "e": Qt.CursorShape.SizeHorCursor, "w": Qt.CursorShape.SizeHorCursor}
 
     def mouseMoveEvent(self, ev) -> None:
         pt = self._to_screen(ev.position().toPoint())
@@ -215,13 +271,10 @@ class LayoutCanvas(QWidget):
             self.update()
             return
         if not self._drag:
-            if self.editable and 0 <= self.sel < len(self.layout_data.get("widgets", [])) and not self.multi:
-                w = self.layout_data["widgets"][self.sel]
-                near = (w["x"] + w["w"] - HANDLE <= pt.x() <= w["x"] + w["w"] + 1 and
-                        w["y"] + w["h"] - HANDLE <= pt.y() <= w["y"] + w["h"] + 1)
-                self.setCursor(Qt.CursorShape.SizeFDiagCursor if near else Qt.CursorShape.ArrowCursor)
+            h = self._handle_at(ev.position())
+            self.setCursor(self._CURSORS.get(h, Qt.CursorShape.ArrowCursor))
             return
-        mode, start, origs = self._drag
+        mode, start, origs, handle = self._drag
         dx, dy = pt.x() - start.x(), pt.y() - start.y()
         if (not dx and not dy) or self.sel not in origs:
             return
@@ -229,11 +282,11 @@ class LayoutCanvas(QWidget):
             self._drag_started = True
             self.edit_started.emit()
         widgets = self.layout_data["widgets"]
-        free = bool(ev.modifiers() & Qt.KeyboardModifier.AltModifier)  # Alt = sem ímã
+        free = bool(ev.modifiers() & Qt.KeyboardModifier.AltModifier)  # Alt = sem encaixe
         self._guides = []
         sw, sh = self._sw, self._sh
+        o = origs[self.sel]
         if mode == "move":
-            o = origs[self.sel]
             x, y = o["x"] + dx, o["y"] + dy
             if not free:
                 x = self._snap_pos(x, o["w"], "x")
@@ -248,14 +301,19 @@ class LayoutCanvas(QWidget):
                 widgets[i]["x"] = v["x"] + dx
                 widgets[i]["y"] = v["y"] + dy
         else:
-            o = origs[self.sel]
             w = widgets[self.sel]
-            r, b = o["x"] + o["w"] + dx, o["y"] + o["h"] + dy
-            if not free:
-                r = self._snap_edge(r, "x")
-                b = self._snap_edge(b, "y")
-            w["w"] = max(4, min(sw - w["x"], r - w["x"]))
-            w["h"] = max(4, min(sh - w["y"], b - w["y"]))
+            x0, y0, x1, y1 = o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"]
+            if "w" in handle:
+                x0 = x0 + dx if free else self._snap_edge(x0 + dx, "x")
+            if "e" in handle:
+                x1 = x1 + dx if free else self._snap_edge(x1 + dx, "x")
+            if "n" in handle:
+                y0 = y0 + dy if free else self._snap_edge(y0 + dy, "y")
+            if "s" in handle:
+                y1 = y1 + dy if free else self._snap_edge(y1 + dy, "y")
+            x0, y0 = max(0, min(x0, x1 - 4)), max(0, min(y0, y1 - 4))
+            x1, y1 = min(sw, max(x1, x0 + 4)), min(sh, max(y1, y0 + 4))
+            w.update(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
         self.geometry_changed.emit(self.sel)
         self.update()
 
@@ -265,7 +323,7 @@ class LayoutCanvas(QWidget):
             self._band = None
             if x1 - x0 >= 2 or y1 - y0 >= 2:
                 hit = [i for i, w in enumerate(self.layout_data.get("widgets", []))
-                       if not w.get("lock") and w["x"] < x1 and x0 < w["x"] + w["w"] and w["y"] < y1 and y0 < w["y"] + w["h"]]
+                       if not w.get("lock") and w.get("visible", True) and w["x"] < x1 and x0 < w["x"] + w["w"] and w["y"] < y1 and y0 < w["y"] + w["h"]]
                 shift = bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
                 self.set_selection(sorted(set(hit) | (set(self.selection()) if shift else set())))
                 self._emit_selection()
@@ -279,14 +337,17 @@ class LayoutCanvas(QWidget):
         out = [0, size // 2, size]
         sel = set(self.selection())
         for i, o in enumerate(self.layout_data.get("widgets", [])):
-            if i in sel:
+            if i in sel or not o.get("visible", True):
                 continue
             a, n = (o["x"], o["w"]) if axis == "x" else (o["y"], o["h"])
             out += [a, a + n // 2, a + n]
         return out
 
     def _grid(self, v: int) -> int:
-        return int(round(v / self.grid) * self.grid) if self.grid >= 2 else v
+        return int(round(v / self.grid) * self.grid) if self.snap_grid and self.grid >= 2 else v
+
+    def _th(self) -> float:
+        return max(1.0, SNAP_PX / self.scale * 2)
 
     def _snap_pos(self, v: int, size: int, axis: str) -> int:
         """Posição de um elemento: encaixa início/centro/fim em bordas próximas; senão na grade."""
@@ -295,7 +356,7 @@ class LayoutCanvas(QWidget):
             for t in self._targets(axis):
                 for off in (0, size // 2, size):
                     d = t - (v + off)
-                    if abs(d) <= SNAP_PX and (best is None or abs(d) < abs(best[0])):
+                    if abs(d) <= self._th() and (best is None or abs(d) < abs(best[0])):
                         best = (d, t)
             if best:
                 self._guides.append((axis, best[1]))
@@ -305,10 +366,26 @@ class LayoutCanvas(QWidget):
     def _snap_edge(self, v: int, axis: str) -> int:
         if self.snap_edges:
             for t in self._targets(axis):
-                if abs(t - v) <= SNAP_PX:
+                if abs(t - v) <= self._th():
                     self._guides.append((axis, t))
                     return t
         return self._grid(v)
+
+    # -- soltar componente da biblioteca --------------------------------------------
+    def dragEnterEvent(self, ev) -> None:
+        if ev.mimeData().hasFormat(DRAG_MIME):
+            ev.acceptProposedAction()
+
+    def dragMoveEvent(self, ev) -> None:
+        if ev.mimeData().hasFormat(DRAG_MIME):
+            ev.acceptProposedAction()
+
+    def dropEvent(self, ev) -> None:
+        if ev.mimeData().hasFormat(DRAG_MIME):
+            key = bytes(ev.mimeData().data(DRAG_MIME)).decode()
+            pt = self._to_screen(ev.position().toPoint())
+            ev.acceptProposedAction()
+            self.item_dropped.emit(key, max(0, pt.x()), max(0, pt.y()))
 
     def keyPressEvent(self, ev) -> None:
         sel = self.selection()

@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDoubleSpinBo
 from .model import KEY_GROUPS, KNOWN_KEYS, WIDGET_LABELS, screen_size
 
 FONT_LABELS = {1: "Texto 13 px", 2: "Texto 16 px", 3: "Título 21 px", 4: "Grande 30 px",
-               5: "Números 52 px", 6: "Gigante 88 px (só números)"}
+               5: "Números 52 px", 7: "Números 64 px (só números)", 6: "Números 88 px (só números)",
+               8: "Marcha 140 px (só marcha)"}
 OPS = [(">=", "≥"), (">", ">"), ("<=", "≤"), ("<", "<"), ("==", "="), ("!=", "≠"),
        ("available", "disponível"), ("unavailable", "indisponível")]
 MODES = [("abs", "valor absoluto"), ("pct_rpm_max", "% do RPM máximo"), ("pct_rpm_shift", "% do RPM de troca")]
@@ -311,11 +312,12 @@ class PropertiesPanel(QWidget):
     def _build_widget(self, w: dict) -> None:
         t = w["type"]
         P = self.patch
-        self._title(w.get("id") or WIDGET_LABELS.get(t, t))
+        self._title(w.get("name") or w.get("id") or WIDGET_LABELS.get(t, t))
         f = self._form()
-        name = QLineEdit(w.get("id", ""))
-        name.setMaxLength(15)
-        name.textEdited.connect(lambda v: P({"id": v or None}, "id"))
+        name = QLineEdit(w.get("name", ""))
+        name.setMaxLength(60)
+        name.setPlaceholderText(w.get("id", ""))
+        name.textEdited.connect(lambda v: P({"name": v or None}, "name"))
         f.addRow("Nome", name)
         f.addRow("Tipo", QLabel(WIDGET_LABELS.get(t, t)))
         sw, sh = screen_size(self._layout)
@@ -339,12 +341,12 @@ class PropertiesPanel(QWidget):
             s.row("Preenchimento" if t == "rect" else "Cor",
                   ColorPick(w.get("color", "#FFFFFF"), lambda v: P({"color": v or "#FFFFFF"})))
         if t == "rect":
-            s.row("Formato", sel(w.get("shape", "round"), [("rect", "Retângulo"), ("round", "Arredondado"),
-                                                          ("circle", "Círculo")],
+            s.row("Formato", sel(w.get("shape") or ("round" if w.get("radius") else "rect"),
+                                 [("rect", "Retângulo"), ("round", "Arredondado"), ("circle", "Círculo")],
                                  lambda v: P({"shape": v})))
         if t not in ("rect", "artwork"):
             s.row("Fundo", ColorPick(w.get("bg"), lambda v: P({"bg": v}), allow_none=True))
-        s.row("Raio da borda", num(w.get("radius", 0), lambda v: P({"radius": v or None}, "radius"), 0, 60))
+        s.row("Raio da borda", num(w.get("radius", 0), lambda v: P({"radius": v or None}, "radius"), 0, 160))
         s.row("Borda (px)", num(w.get("bw", 0), lambda v: P({"bw": v or None}, "bw", rebuild=bool(v) != bool(w.get("bw"))),
                                 0, 20))
         if w.get("bw", 0) > 0:

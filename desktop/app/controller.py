@@ -16,7 +16,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from desktop.communication.link import DeviceLink, LinkStatus
 from desktop.games.service import GameService, layout_tel_keys
 from desktop.communication.ports import list_device_ports
-from desktop.layout_editor.model import SCREENS, LayoutError, load_default_layouts, validate_layout
+from desktop.layout_editor.model import (SCREENS, LayoutError, device_layout, load_default_layouts,
+                                         validate_layout)
 from desktop.media.artwork import PreparedArtwork
 from desktop.media.base import MediaState
 from desktop.media.bridge import MediaBridge
@@ -272,7 +273,7 @@ class Controller(QObject):
         validate_layout(layout)
         if not self.link.connected:
             return False
-        return self.link.send({"type": "layout", "screen": layout["screen"], "layout": layout})
+        return self.link.send({"type": "layout", "screen": layout["screen"], "layout": device_layout(layout)})
 
     def send_layout_reset(self, screen: str) -> bool:
         if not self.link.connected:
