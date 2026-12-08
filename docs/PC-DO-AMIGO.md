@@ -1,7 +1,7 @@
 # Usar o painel em outro PC (passo a passo)
 
 > **O que você leva:** o painel (ESP32 + tela), um **cabo USB de dados** e **um único arquivo**:
-> **`ESP32DesktopCompanion-0.7.0-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
+> **`ESP32DesktopCompanion-<versão>-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
 > Nada de Python, PlatformIO, ZIP para extrair ou administrador. O firmware do painel vai **dentro** do programa.
 
 ```mermaid
@@ -28,8 +28,8 @@ flowchart LR
 
 ## 1. Instalar (um arquivo, sem administrador)
 
-1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-0.7.0-Setup.exe` → *Download*.
-   (Repositório privado: baixe logado na sua conta e leve num pendrive.)
+1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-<versão>-Setup.exe` → *Download*.
+   (Sem internet no PC? Baixe em outro computador e leve num pendrive.)
 2. **Dois cliques** no arquivo → confirme com **Sim**. Em ~10 s aparece “Instalado!” e o programa abre na tela
    **Verificar este PC** (passo 2).
 
