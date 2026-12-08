@@ -192,5 +192,6 @@ parte de você: baixar o driver USB oficial na verificação do PC.
 
 ## Licenças
 
-Código do projeto: todos os direitos reservados ao autor (sem licença aberta por enquanto).
+Código do projeto: [MIT](LICENSE) — pode usar, modificar e redistribuir, mantendo o aviso de copyright.
+Bibliotecas usadas (LovyanGFX, ArduinoJson, PySide6, esptool…) seguem suas próprias licenças.
 Fonte Figtree: SIL Open Font License 1.1 (`assets/fonts/OFL-Figtree.txt`).
