@@ -33,10 +33,8 @@ DEMO_SECONDS = 30
 
 def layout_uses_hw(layout: dict | None) -> bool:
     """True se algum elemento visível da tela mostra dados de hardware (hw.*)."""
-    for w in (layout or {}).get("widgets", []):
-        if w.get("visible", True) and ("hw." in w.get("bind", "") or "{hw." in w.get("text", "")):
-            return True
-    return False
+    from desktop.layout_editor.model import layout_keys
+    return any(k.startswith("hw.") for k in layout_keys(layout))
 
 class Controller(QObject):
     status_changed = Signal(object)          # LinkStatus

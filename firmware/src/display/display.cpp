@@ -18,6 +18,15 @@ static const uint8_t* const kFontArr[6] = {kFontVlw1, kFontVlw2, kFontVlw3, kFon
 static const size_t kFontLen[6] = {kFontVlw1Len, kFontVlw2Len, kFontVlw3Len, kFontVlw4Len, kFontVlw5Len,
                                    kFontVlw6Len};
 
+static uint8_t rot_ = 1;
+
+void setRotation(uint8_t r) {
+  r &= 3;
+  if (r == rot_) return;
+  rot_ = r;
+  lcd_.setRotation(r);
+}
+
 bool begin() {
   lcd_.init();
   lcd_.setBrightness(255);  // backlight GPIO4 no máximo
@@ -59,6 +68,6 @@ void keepAlive() {
   lcd_.writeData(0x55);     // RGB565
   lcd_.writeCommand(0x29);  // DISPON
   lcd_.endWrite();
-  lcd_.setRotation(1);      // reenvia MADCTL
+  lcd_.setRotation(rot_);   // reenvia MADCTL
 }
 }  // namespace display

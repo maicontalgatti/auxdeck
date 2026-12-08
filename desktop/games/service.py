@@ -91,15 +91,8 @@ def frame_to_values(f: Frame) -> dict[str, object]:
 
 def layout_tel_keys(layout: dict | None) -> set[str]:
     """Chaves `tel.*` (sem prefixo) usadas por elementos visíveis de um layout."""
-    keys: set[str] = set()
-    for w in (layout or {}).get("widgets", []):
-        if not w.get("visible", True):
-            continue
-        b = w.get("bind", "")
-        if b.startswith("tel."):
-            keys.add(b[4:])
-        keys.update(_TEL_KEY.findall(w.get("text", "")))
-    return keys
+    from ..layout_editor.model import layout_keys
+    return {k[4:] for k in layout_keys(layout) if k.startswith("tel.")}
 
 
 class GameService:

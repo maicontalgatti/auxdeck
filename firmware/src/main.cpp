@@ -264,6 +264,7 @@ static void showScreen(uint8_t s) {
     loadScreen(s);
   }
   shownScreen = s;
+  display::setRotation(layout.rot);
   renderer.setLayout(&layout);
 }
 
@@ -362,7 +363,7 @@ static struct {
   uint32_t until = 0;
   uint32_t sig = 0;
 } vol;
-static const int16_t VOL_X = 60, VOL_Y = 186, VOL_W = 200, VOL_H = 44;
+static const int16_t VOL_W = 200, VOL_H = 44;  // centralizado embaixo (vale para retrato também)
 
 static void handleAudio(JsonObjectConst m, uint32_t now) {
   if (!m["volume"].is<int>()) return;
@@ -380,7 +381,7 @@ static void drawVolumeToast(uint32_t now) {
     vol.sig = 0;
     return;
   }
-  if (!renderer.masked()) renderer.setMask(VOL_X, VOL_Y, VOL_W, VOL_H);
+  if (!renderer.masked()) renderer.setMask((display::lcd().width() - VOL_W) / 2, display::lcd().height() - 54, VOL_W, VOL_H);
   uint32_t sig = 1 + vol.pct * 2 + vol.muted;
   if (sig == vol.sig) return;
   vol.sig = sig;
@@ -414,7 +415,7 @@ static void drawVolumeToast(uint32_t now) {
   s->setTextColor(vol.muted ? grey : display::c565(0xFFFFFF), card);
   s->setTextDatum(middle_right);
   s->drawString(t, VOL_W - 12, VOL_H / 2);
-  s->pushSprite(&display::lcd(), VOL_X, VOL_Y);
+  s->pushSprite(&display::lcd(), (display::lcd().width() - VOL_W) / 2, display::lcd().height() - 54);
 }
 
 static void handleLayout(Channel* ch, JsonObjectConst m) {

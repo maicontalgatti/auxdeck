@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 — 2026-12-08
+
+### Novo
+- **Painel de customização do ShiftLight** no editor de telas: Tela (nome, descrição, fundo, orientação) ·
+  N componentes · Aparência · Dados · Shift light/Parâmetros · Regras de cor/alertas · Condições de visibilidade.
+- **Seleção múltipla** (Shift+clique, caixa de seleção, Ctrl+A, lista de camadas) com mover/copiar/colar/
+  duplicar/remover/alinhar em grupo; alinhar entre si usa a caixa da seleção.
+- **Firmware**: regras de cor com piscar, condições de visibilidade, borda, formatos (círculo/LED), tipo
+  `value` (número, tempo de volta, delta, marcha, relógio), multiplicador/mínimo/máximo vindo de outro dado,
+  barra com direção e segmentos, arco com ponteiro/segmentos/marcas/ângulos, luz de troca automática/manual com
+  cores por segmento, orientação retrato e invertida.
+- Prévia do PC usa a mesma lógica do firmware (testes de paridade de formatação e de luz de troca).
+
 ## 0.3.0 — 2026-12-08
 
 ### Novo

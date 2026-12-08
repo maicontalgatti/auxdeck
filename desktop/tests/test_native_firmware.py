@@ -87,7 +87,87 @@ INVALID = [
     {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "bind": "tel.rpm_pct", "n": 0}]},
     {"v": 1, "screen": "clock", "widgets": [{"type": "tile", "bind": "tel.rpm", "low": "x"}]},
     {"v": 1, "screen": "clock", "widgets": [{"type": "tile", "bind": "tel.rpm", "label": "L" * 24}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "value"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "shape": "star"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "bw": 21}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "value", "bind": "x", "fmt": "hex"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "value", "bind": "x", "dec": 7}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "value", "bind": "x", "unit": "u" * 12}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "bar", "bind": "x", "dir": "up"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "gauge", "bind": "x", "style": "dial"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "gauge", "bind": "x", "sweep": 0}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "mode": "turbo"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "mode": "auto", "colors": ["red"]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "mode": "auto", "colors": ["#FF0000"] * 25}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"op": ">", "v": 1}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"f": "x", "op": "=>"}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"f": "x", "m": "pct"}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"f": "x", "c": "#12"}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"f": "x", "hz": 31}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "vis": [{"f": "x", "v": "1"}]}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "vis": {"f": "x"}}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "rules": [{"f": "x"}] * 33}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "vis": [{"f": "x"}] * 41}]},
+    {"v": 1, "screen": "clock", "orient": "sideways", "widgets": []},
+    {"v": 1, "screen": "clock", "orient": "portrait", "widgets": [{"type": "rect", "x": 0, "y": 0, "w": 300, "h": 10}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "rect", "x": 0, "y": 0, "w": 10, "h": 300}]},
 ]
+
+
+VALID_CUSTOM = {"v": 1, "screen": "telemetry", "orient": "portrait", "widgets": [
+    {"id": "fl", "type": "rect", "x": 0, "y": 0, "w": 240, "h": 320, "color": "#FF2222", "shape": "rect",
+     "vis": [{"f": "tel.rpm", "op": ">=", "v": 100, "m": "pct_rpm_shift"}],
+     "rules": [{"f": "tel.rpm", "op": ">=", "v": 100, "m": "pct_rpm_shift", "hz": 6}]},
+    {"id": "g", "type": "value", "x": 10, "y": 10, "w": 100, "h": 150, "bind": "tel.gear_num", "fmt": "gear",
+     "font": 6, "bw": 2, "bc": "#FFFFFF", "radius": 8,
+     "rules": [{"f": "tel.rpm", "op": ">=", "v": 100, "m": "pct_rpm_shift", "c": "#FF2222", "b": "#000000"}]},
+    {"id": "b", "type": "bar", "x": 10, "y": 170, "w": 20, "h": 100, "bind": "tel.throttle_pct", "dir": "btt",
+     "segs": 10, "gap": 2, "min": 0, "maxk": "tel.rpm_max", "mul": 0.5},
+    {"id": "ga", "type": "gauge", "x": 40, "y": 170, "w": 140, "h": 140, "bind": "tel.speed", "style": "needle",
+     "a0": 225, "sweep": 270, "thick": 6, "ticks": 11, "nc": "#FF3030", "max": 300},
+    {"id": "s", "type": "shift", "x": 0, "y": 300, "w": 240, "h": 20, "mode": "auto", "n": 12, "shape": "circle",
+     "dir": "center", "start_pct": 70, "fb_pct": 95, "hz": 8, "colors": ["#22DD44"] * 6 + ["#FF2222"] * 6},
+    {"id": "v", "type": "value", "x": 120, "y": 10, "w": 110, "h": 30, "bind": "tel.lap_time_ms",
+     "fmt": "laptime", "dec": 3, "unit": " s", "text": "V ", "vis": [{"f": "tel.lap_time_ms", "op": "available"}]},
+]}
+
+
+def test_custom_fields_accepted_by_both(tool, tmp_path):
+    validate_layout(VALID_CUSTOM)
+    f = tmp_path / "ok.json"
+    f.write_text(json.dumps(VALID_CUSTOM), encoding="utf-8")
+    assert run(tool, "layout", str(f)) == "OK 6"
+
+
+def test_format_value_matches_python(tool):
+    from desktop.layout_editor.model import VALUE_FORMATS
+    from desktop.layout_editor.render import format_value, unavailable_text
+    vals = [0, 1, -1, 7, 12.5, -0.25, 59999, 60000, 83456, 3723000, 1.234, -98765, 0.4, 2.6, -3.5]
+    for fi, fmt in enumerate(VALUE_FORMATS):
+        for dec in range(0, 4):
+            out = run(tool, "fmt", str(fi), str(dec), *[repr(float(v)) for v in vals], "nan").splitlines()
+            py = [format_value(fmt, float(v), dec) for v in vals] + [unavailable_text(fmt, dec)]
+            assert out == py, (fmt, dec)
+
+
+def test_shift_compute_matches_python(tool, tmp_path):
+    from desktop.layout_editor.render import shift_compute
+    ws = [{"type": "shift", "x": 0, "y": 0, "w": 100, "h": 10, "mode": m, "n": n, "start_pct": sp, "fb_pct": fb,
+           "rpm0": 4000, "rpm1": 7000}
+          for m, n, sp, fb in (("auto", 10, 75, 95), ("auto", 7, 50, 90), ("manual", 12, 75, 95))]
+    lay = {"v": 1, "screen": "telemetry", "widgets": ws}
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps(lay), encoding="utf-8")
+    cases = [(v, s, m, r) for v in (None, 0, 3000, 5200, 6100, 6999, 7000, 7600, 9000)
+             for s, m, r in ((7500, 8000, None), (None, 8000, None), (None, None, None), (None, None, 64),
+                             (7000, None, 50), (0, 8000, None))]
+    for i, w in enumerate(ws):
+        for rpm, sh, mx, rev in cases:
+            args = ["-" if x is None else str(x) for x in (rpm, sh, mx, rev)]
+            out = run(tool, "shift", str(f), str(i), *args)
+            lit, at, ok = shift_compute(w, {"tel.rpm": rpm, "tel.rpm_shift": sh, "tel.rpm_max": mx,
+                                            "tel.rev_lights_pct": rev})
+            assert out == f"{lit} {int(at)} {int(ok)}", (w["mode"], rpm, sh, mx, rev)
 
 
 @pytest.mark.parametrize("lay", INVALID)

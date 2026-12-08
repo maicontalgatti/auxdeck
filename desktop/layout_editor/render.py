@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .model import SCREEN_H, SCREEN_W, assets_dir
+from .model import assets_dir, screen_size
 
 SCROLL_GAP = 48
 SCROLL_PAUSE_MS = 1800
@@ -202,18 +202,36 @@ class PreviewRenderer:
                now: float | None = None) -> Image.Image:
         now = time.monotonic() if now is None else now
         values.now = now
-        img = Image.new("RGB", (SCREEN_W, SCREEN_H), _rgb(layout.get("bg"), "#000000"))
+        img = Image.new("RGB", screen_size(layout), _rgb(layout.get("bg"), "#000000"))
         draw = ImageDraw.Draw(img)
-        for i, w in enumerate(layout.get("widgets", [])):
-            if not w.get("visible", True):
+        now_ms = int(now * 1000)
+        for i, w0 in enumerate(layout.get("widgets", [])):
+            visible, fg, bg = resolve_widget(w0, values, now_ms)
+            if not visible:
                 continue
+            w = dict(w0)
+            w["color"] = fg
+            if bg:
+                w["bg"] = bg
+            b = w0.get("bw", 0)
+            if b:  # conteúdo dentro da borda
+                w.update(x=w0["x"] + b, y=w0["y"] + b, w=max(1, w0["w"] - 2 * b), h=max(1, w0["h"] - 2 * b),
+                         radius=max(0, w0.get("radius", 0) - b))
             t = w.get("type")
             if t == "text":
                 self._text(img, w, values, now, layout, i)
+            elif t == "value":
+                self._text(img, w, values, now, layout, i, text=value_text(w, values))
             elif t in ("progress", "bar"):
                 self._bar(draw, w, values, layout)
             elif t == "rect":
-                draw.rounded_rectangle(self._box(w), w.get("radius", 0), fill=_rgb(w.get("color")))
+                shape = w.get("shape")
+                if shape == "circle":
+                    r = min(w["w"], w["h"]) // 2
+                    cx, cy = w["x"] + w["w"] // 2, w["y"] + w["h"] // 2
+                    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_rgb(fg))
+                else:
+                    draw.rounded_rectangle(self._box(w), 0 if shape == "rect" else w.get("radius", 0), fill=_rgb(fg))
             elif t == "artwork":
                 self._artwork(img, draw, w, artwork)
             elif t == "tile":
@@ -224,21 +242,31 @@ class PreviewRenderer:
                 self._shift(draw, w, values, now, layout)
             else:
                 self._icon(draw, w, values, now, layout)
+            for k in range(b):
+                x0, y0 = w0["x"] + k, w0["y"] + k
+                draw.rounded_rectangle((x0, y0, w0["x"] + w0["w"] - 1 - k, w0["y"] + w0["h"] - 1 - k),
+                                       max(0, w0.get("radius", 0) - k), outline=_rgb(w0.get("bc"), "#FFFFFF"))
         return img
 
     @staticmethod
     def _box(w):
         return (w["x"], w["y"], w["x"] + w["w"] - 1, w["y"] + w["h"] - 1)
 
-    def _text(self, img, w, values, now, layout, idx):
-        text = expand_template(w["text"], values) if w.get("text") else (values.str(w.get("bind", "")) or "")
-        if not text and w.get("placeholder"):
-            text = w["placeholder"]
+    def _text(self, img, w, values, now, layout, idx, text: str | None = None):
+        if text is None:
+            text = expand_template(w["text"], values) if w.get("text") else (values.str(w.get("bind", "")) or "")
+            if not text and w.get("placeholder"):
+                text = w["placeholder"]
+        pad = 3 if w.get("radius") else 0
         f = font(w.get("font", 2))
         bg = _rgb(w.get("bg") or layout.get("bg"), "#000000")
         fg = _rgb(w.get("color"))
         tw = int(round(f.getlength(text)))
-        box = Image.new("RGB", (w["w"], w["h"]), bg)
+        if w.get("radius"):
+            box = Image.new("RGB", (w["w"], w["h"]), _rgb(layout.get("bg"), "#000000"))
+            ImageDraw.Draw(box).rounded_rectangle((0, 0, w["w"] - 1, w["h"] - 1), w["radius"], fill=bg)
+        else:
+            box = Image.new("RGB", (w["w"], w["h"]), bg)
         d = ImageDraw.Draw(box)
         cy = w["h"] // 2
         key = f"{idx}:{w.get('id', '')}"
@@ -246,7 +274,7 @@ class PreviewRenderer:
         if prev is None or prev[0] != text:
             self._scroll_t0[key] = (text, now)
         t0 = self._scroll_t0[key][1]
-        overflow = tw > w["w"]
+        overflow = tw > w["w"] - 2 * pad
         if overflow and w.get("scroll"):
             cycle = tw + SCROLL_GAP
             cycle_ms = SCROLL_PAUSE_MS + cycle / SCROLL_PX_PER_MS
@@ -258,26 +286,25 @@ class PreviewRenderer:
                 d.text((-off + cycle, cy), text, font=f, fill=fg, anchor="lm")
         else:
             if overflow:
-                while text and f.getlength(text + "...") > w["w"]:
+                while text and f.getlength(text + "...") > w["w"] - 2 * pad:
                     text = text[:-1]
                 text += "..."
             align = w.get("align", "left")
             if align == "center":
                 d.text((w["w"] // 2, cy), text, font=f, fill=fg, anchor="mm")
             elif align == "right":
-                d.text((w["w"] - 1, cy), text, font=f, fill=fg, anchor="rm")
+                d.text((w["w"] - 1 - pad, cy), text, font=f, fill=fg, anchor="rm")
             else:
-                d.text((0, cy), text, font=f, fill=fg, anchor="lm")
+                d.text((pad, cy), text, font=f, fill=fg, anchor="lm")
         img.paste(box, (w["x"], w["y"]))
 
     def _bar(self, draw, w, values, layout):
-        v = values.num(w.get("bind", ""))
-        has = v is not None
-        mx = w.get("max", 100)
-        frac = max(0.0, min(1.0, (v or 0) / mx)) if has else 0.0
+        has, v, frac = fraction(w, values)
         warn = has and w.get("warn", -1) >= 0 and v >= w["warn"]
         track = _rgb(w.get("color2"), "#1DB954")
         fg = _rgb(WARN_COLOR if warn else w.get("color"))
+        if not has:
+            fg = track
         x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
         draw.rectangle((x, y, x + ww - 1, y + hh - 1), fill=_rgb(w.get("bg") or layout.get("bg"), "#000000"))
         if w["type"] == "progress":
@@ -285,19 +312,51 @@ class PreviewRenderer:
             ty = y + (hh - t) // 2
             r = hh // 2 if hh >= 8 else 0
             x0, x1 = x + r, x + ww - r
-            fx = x0 + round(frac * (x1 - x0))
+            fx = x0 + _round(frac * (x1 - x0))
             draw.rounded_rectangle((x0, ty, x1 - 1, ty + t - 1), t // 2, fill=track)
             if has and fx > x0:
                 draw.rounded_rectangle((x0, ty, fx - 1, ty + t - 1), t // 2, fill=fg)
             if r and has:
                 cy = y + hh // 2
                 draw.ellipse((fx - r + 1, cy - r + 1, fx + r - 1, cy + r - 1), fill=(255, 255, 255))
-        else:
-            rad = w.get("radius", 0)
-            draw.rounded_rectangle((x, y, x + ww - 1, y + hh - 1), rad, fill=track)
-            fill = round(frac * ww)
-            if fill > 0:
-                draw.rounded_rectangle((x, y, x + fill - 1, y + hh - 1), rad, fill=fg)
+            return
+        d = w.get("dir", "ltr")
+        vertical = d in ("btt", "ttb")
+        ln = hh if vertical else ww
+        segs, g, rad = w.get("segs", 0), w.get("gap", 2), w.get("radius", 0)
+        q = -1 if not has else (_round(frac * segs) if segs else _round(frac * ln))
+
+        def rr(x0, y0, sw, sh, c, r=rad):
+            if sw > 0 and sh > 0:
+                draw.rounded_rectangle((x0, y0, x0 + sw - 1, y0 + sh - 1), min(r, sw // 2, sh // 2), fill=c)
+
+        if segs:
+            for i in range(segs):
+                a, e = i * (ln + g) // segs, (i + 1) * (ln + g) // segs - g
+                idx = segs - 1 - i if d in ("rtl", "btt") else i
+                c = fg if q > idx else track
+                if vertical:
+                    rr(x, y + a, ww, e - a, c)
+                else:
+                    rr(x + a, y, e - a, hh, c)
+            return
+        rr(x, y, ww, hh, track)
+        if q > 0:
+            if d == "rtl":
+                rr(x + ww - q, y, q, hh, fg)
+            elif d == "btt":
+                rr(x, y + hh - q, ww, q, fg)
+            elif d == "ttb":
+                rr(x, y, ww, q, fg)
+            elif d == "center":
+                mid = ww // 2
+                if q >= mid:
+                    rr(x + mid, y, q - mid, hh, fg, 0)
+                else:
+                    rr(x + q, y, mid - q, hh, fg, 0)
+                rr(x + mid - 1, y, 2, hh, fg, 0)
+            else:
+                rr(x, y, q, hh, fg)
 
     # --- elementos de painel de injeção (espelham renderer.cpp) ---------------------
     @staticmethod
@@ -343,55 +402,116 @@ class PreviewRenderer:
         img.paste(tile, (w["x"], w["y"]))
 
     def _gauge(self, img, draw, w, values, layout):
-        v = values.num(w.get("bind", ""))
-        has = v is not None
-        frac = max(0.0, min(1.0, v / w.get("max", 100))) if has else 0.0
+        has, v, frac = fraction(w, values)
         warn = has and w.get("warn", -1) >= 0 and v >= w["warn"]
-        ang = round(frac * 270)
         x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
         bg = _rgb(w.get("bg") or layout.get("bg"), "#000000")
         draw.rectangle((x, y, x + ww - 1, y + hh - 1), fill=bg)
         r1 = min(ww, hh) // 2 - 1
-        th = w.get("radius") or max(4, r1 // 6)
+        th = w.get("thick") or w.get("radius") or max(4, r1 // 6)
+        th = min(th, r1)
+        r0 = r1 - th
         cx, cy = x + ww // 2, y + hh // 2
+        a0, sweep = w.get("a0", 225), w.get("sweep", 270)
+        base = a0 - 90
+        style = w.get("style", "arc")
+        fg = _rgb(WARN_COLOR if warn else w.get("color"))
+        track = _rgb(w.get("color2"), "#1DB954")
         bbox = (cx - r1, cy - r1, cx + r1, cy + r1)
-        draw.arc(bbox, 135, 405, fill=_rgb(w.get("color2"), "#1DB954"), width=th)
-        if ang > 0:
-            draw.arc(bbox, 135, 135 + ang, fill=_rgb(WARN_COLOR if warn else w.get("color")), width=th)
-        if w.get("text") or w.get("label"):
-            r0 = r1 - th
-            ih = int(r0 * 1.1)
+        segs = w.get("segs", 0)
+        ticks = w.get("ticks", 0)
+        if style == "segments" and segs:
+            q = _round(frac * segs) if has else -1
+            gap = 3.0
+            seg = (sweep - gap * (segs - 1)) / segs
+            for i in range(segs):
+                a = base + i * (seg + gap)
+                draw.arc(bbox, a, a + seg, fill=fg if q > i else track, width=th + 1)
+        else:
+            draw.arc(bbox, base, base + sweep, fill=track, width=th + 1)
+            ang = _round(frac * sweep) if has else 0
+            if style == "arc" and ang > 0:
+                draw.arc(bbox, base, base + ang, fill=fg, width=th + 1)
+        if ticks >= 2:
+            for i in range(ticks):
+                a = math.radians(a0 + sweep * i / (ticks - 1))
+                s, co = math.sin(a), -math.cos(a)
+                ra, rb = r0 - 3, r0 - 11
+                draw.line((cx + s * ra, cy + co * ra, cx + s * rb, cy + co * rb), fill=fg, width=2)
+        if style == "needle" and has:
+            a = math.radians(a0 + _round(frac * sweep))
+            s, co = math.sin(a), -math.cos(a)
+            ln = r1 - th * 0.5
+            draw.line((cx, cy, cx + s * ln, cy + co * ln), fill=_rgb(w.get("nc"), "#FF3030"), width=3)
+            draw.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=_rgb(w.get("nc"), "#FF3030"))
+        label = w.get("label")
+        txt_c = _rgb(WARN_COLOR if warn else "#FFFFFF")
+        if style == "arc":
+            rr0 = r0 - 12 if ticks >= 2 else r0
+            ih = int(rr0 * 1.1)
             if w.get("text"):
-                draw.text((cx, cy - (6 if w.get("label") else 0)), self._wtext(w, values), font=font(w.get("font", 2)),
-                          fill=_rgb(WARN_COLOR if warn else "#FFFFFF"), anchor="mm")
-            if w.get("label"):
-                draw.text((cx, cy - ih // 2 + ih - 2), w["label"], font=font(1), fill=_rgb(LABEL_COLOR), anchor="mb")
+                draw.text((cx, cy - (6 if label else 0)), self._wtext(w, values), font=font(w.get("font", 2)),
+                          fill=txt_c, anchor="mm")
+            if label:
+                draw.text((cx, cy - ih // 2 + ih - 2), label, font=font(1), fill=_rgb(LABEL_COLOR), anchor="mb")
+        else:
+            if w.get("text"):
+                ty = cy + r0 // 2 if style == "needle" else cy - (6 if label else 0)
+                draw.text((cx, ty), self._wtext(w, values), font=font(w.get("font", 2)), fill=txt_c, anchor="mm")
+            if label:
+                draw.text((cx, cy + int(r0 * 0.55) + (14 if style == "needle" else 0)), label, font=font(1),
+                          fill=_rgb(LABEL_COLOR), anchor="mb")
 
     def _shift(self, draw, w, values, now, layout):
-        v = values.num(w.get("bind", ""))
-        mx = w.get("max", 100)
-        start = w["low"] if w.get("low") is not None else mx * 0.6
-        end = w["warn"] if w.get("warn", -1) >= 0 else mx * 0.95
-        n = w.get("n", 10)
-        flash = v is not None and v >= end
-        lit = 0
-        if v is not None and not flash and v >= start:
-            step = (end - start) / n if n > 1 else (end - start)
-            lit = min(n, 1 + int((v - start) / (step if step > 0 else 1)))
-        on = flash and int(now * 1000 / 60) % 2 == 0
+        n = w.get("n", 10) or 10
+        mode = w.get("mode", "legacy")
+        if mode == "legacy":
+            v = values.num(w.get("bind", ""))
+            mx = w.get("max", 100)
+            start = w["low"] if w.get("low") is not None else mx * 0.6
+            end = w["warn"] if w.get("warn", -1) >= 0 else mx * 0.95
+            at_shift = v is not None and v >= end
+            lit = 0
+            if v is not None and not at_shift and v >= start:
+                step = (end - start) / n if n > 1 else (end - start)
+                lit = min(n, 1 + int((v - start) / (step if step > 0 else 1)))
+            if at_shift:
+                lit = n
+        else:
+            lit, at_shift, _ok = shift_compute(w, {k: values.num(k) for k in SHIFT_INPUT_KEYS})
+        flash = (1 if blink_on(int(now * 1000), w.get("hz", 8)) else 2) if at_shift else 0
         x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
         draw.rectangle((x, y, x + ww - 1, y + hh - 1), fill=_rgb(w.get("bg") or layout.get("bg"), "#000000"))
-        gap = 3
-        sw = max(2, (ww - gap * (n - 1)) // n)
+        g = w.get("gap", 3)
+        vertical = hh > ww
+        ln = hh if vertical else ww
         off = _rgb(w.get("color2"), "#1DB954")
+        cols = w.get("colors") or []
+        shape = w.get("shape")
         for i in range(n):
-            c = off
-            if flash:
-                c = _rgb(w.get("color")) if on else off
-            elif i < lit:
-                c = _rgb("#22C55E") if i < n * 5 // 10 else (_rgb("#FACC15") if i < n * 8 // 10 else _rgb(ALERT_COLOR))
-            sx = x + i * (sw + gap)
-            draw.rounded_rectangle((sx, y, sx + sw - 1, y + hh - 1), w.get("radius", 0), fill=c)
+            a, e = i * (ln + g) // n, (i + 1) * (ln + g) // n - g
+            if flash == 1:
+                c = _rgb(w.get("color"))
+            elif flash == 2:
+                c = off
+            elif shift_segment_on(i, n, lit, w.get("dir", "ltr")):
+                if cols:
+                    c = _rgb(cols[min(i, len(cols) - 1)])
+                else:
+                    c = _rgb("#22C55E") if i < n * 5 // 10 else (_rgb("#FACC15") if i < n * 8 // 10 else _rgb(ALERT_COLOR))
+            else:
+                c = off
+            sx, sy = (x, y + a) if vertical else (x + a, y)
+            sw, sh = (ww, e - a) if vertical else (e - a, hh)
+            if sw <= 0 or sh <= 0:
+                continue
+            m = min(sw, sh)
+            if shape == "circle":
+                r = m // 2
+                draw.ellipse((sx + sw // 2 - r, sy + sh // 2 - r, sx + sw // 2 + r, sy + sh // 2 + r), fill=c)
+            else:
+                rad = m // 4 if shape == "round" else (0 if shape == "rect" else w.get("radius", 0))
+                draw.rounded_rectangle((sx, sy, sx + sw - 1, sy + sh - 1), min(rad, m // 2), fill=c)
 
     def _artwork(self, img, draw, w, artwork):
         x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
@@ -461,14 +581,15 @@ class PreviewRenderer:
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
 
 
-VOL_RECT = (60, 186, 200, 44)  # mesmo lugar do aviso do firmware (main.cpp: VOL_X..VOL_H)
+VOL_RECT = (60, 186, 200, 44)  # paisagem; centralizado embaixo como no firmware (main.cpp)
 
 
 def draw_volume_toast(img: Image.Image, pct: int, muted: bool) -> None:
     """Desenha o aviso de volume igual ao do firmware (drawVolumeToast)."""
     from PIL import ImageDraw
 
-    x, y, w, h = VOL_RECT
+    _x, _y, w, h = VOL_RECT
+    x, y = (img.width - w) // 2, img.height - 54
     d = ImageDraw.Draw(img)
     d.rectangle((x, y, x + w - 1, y + h - 1), fill="#000000")
     d.rounded_rectangle((x, y, x + w - 1, y + h - 1), 10, fill="#282828")
@@ -489,3 +610,166 @@ def draw_volume_toast(img: Image.Image, pct: int, muted: bool) -> None:
         d.rounded_rectangle((bx, by, bx + fill - 1, by + 4), 2, fill="#1DB954")
     txt = "Mudo" if muted else f"{pct}%"
     d.text((x + w - 12, y + h // 2), txt, font=font(2), fill=ic, anchor="rm")
+
+
+# --- lógica do painel de customização (espelha layout_model.cpp / renderer.cpp) -----------
+SHIFT_INPUT_KEYS = ("tel.rpm", "tel.rpm_shift", "tel.rpm_max", "tel.rev_lights_pct")
+
+
+def _round(v: float) -> int:
+    """lroundf: metade se afasta do zero."""
+    return int(math.floor(v + 0.5)) if v >= 0 else -int(math.floor(-v + 0.5))
+
+
+def blink_on(now_ms: int, hz: int) -> bool:
+    return hz == 0 or ((now_ms * hz * 2 // 1000) & 1) == 0
+
+
+def cond_true(c: dict, values: SimValues) -> bool:
+    op, key = c.get("op", ">="), c.get("f", "")
+    if op == "available":
+        return values.str(key) is not None
+    if op == "unavailable":
+        return values.str(key) is None
+    v = values.num(key)
+    if v is None:
+        return False
+    thr = c.get("v", 0)
+    mode = c.get("m", "abs")
+    if mode != "abs":
+        ref = values.num("tel.rpm_max" if mode == "pct_rpm_max" else "tel.rpm_shift")
+        if ref is None:
+            return False
+        thr = thr * 0.01 * ref
+    return {"<": v < thr, "<=": v <= thr, ">": v > thr, ">=": v >= thr,
+            "==": abs(v - thr) < 0.0005, "!=": abs(v - thr) >= 0.0005}.get(op, False)
+
+
+def resolve_widget(w: dict, values: SimValues, now_ms: int) -> tuple[bool, str | None, str | None]:
+    """(visível, cor, fundo) depois das condições de visibilidade e da 1ª regra de cor verdadeira."""
+    visible = w.get("visible", True)
+    fg, bg = w.get("color", "#FFFFFF"), w.get("bg")
+    for c in w.get("vis") or []:
+        if visible and not cond_true(c, values):
+            visible = False
+    if visible:
+        for r in w.get("rules") or []:
+            if not cond_true(r, values):
+                continue
+            if r.get("c"):
+                fg = r["c"]
+            if r.get("b"):
+                bg = r["b"]
+            if not blink_on(now_ms, r.get("hz", 0)):
+                visible = False
+            break
+    return visible, fg, bg
+
+
+def fraction(w: dict, values: SimValues) -> tuple[bool, float, float]:
+    v = values.num(w.get("bind", "")) if w.get("bind") else None
+    if v is None:
+        return False, 0.0, 0.0
+    v *= w.get("mul", 1)
+    mx = w.get("max", 100)
+    if w.get("maxk"):
+        mx = values.num(w["maxk"])
+        if mx is None or mx <= 0:
+            return False, 0.0, 0.0
+    mn = w.get("min", 0)
+    f = 0.0 if mx == mn else (v - mn) / (mx - mn)
+    return True, v, max(0.0, min(1.0, f))
+
+
+def _fmt_number(v: float, dec: int) -> str:
+    dec = max(0, min(6, dec))
+    p10 = 10 ** dec
+    neg = v < 0
+    av = min(abs(v), 2.0e9 / p10)
+    scaled = int(av * p10 + 0.5)
+    s = ("-" if neg and scaled else "") + str(scaled // p10)
+    return s + (f".{scaled % p10:0{dec}d}" if dec else "")
+
+
+def _fmt_laptime(ms_f: float, dec: int, sign: bool) -> str:
+    dec = min(dec, 3)
+    neg = ms_f < 0
+    ms = int(abs(ms_f) + 0.5)
+    div = {0: 1000, 1: 100, 2: 10}.get(dec, 1)
+    units = (ms + div // 2) // div
+    per_s = 1000 // div
+    total_s, frac = units // per_s, units % per_s
+    out = "-" if neg else ("+" if sign else "")
+    m, s = total_s // 60, total_s % 60
+    out += f"{m}:{s:02d}" if (m > 0 or not sign) else f"{s}"
+    return out + (f".{frac:0{dec}d}" if dec else "")
+
+
+def format_value(fmt: str, v: float, dec: int) -> str:
+    """Igual a formatValue() do firmware (e ao ShiftLight)."""
+    if fmt == "laptime":
+        return _fmt_laptime(v, dec, False)
+    if fmt == "delta":
+        return _fmt_laptime(v, dec, True)
+    if fmt == "gear":
+        g = _round(v)
+        return "R" if g < 0 else ("N" if g == 0 else str(g))
+    if fmt == "clock":
+        s = int(max(0.0, v) / 1000.0)
+        h, m = s // 3600, (s // 60) % 60
+        return (f"{h}:{m:02d}" if h else f"{m}") + f":{s % 60:02d}"
+    return _fmt_number(v, dec)
+
+
+def unavailable_text(fmt: str, dec: int) -> str:
+    if fmt == "laptime":
+        s = "-:--.---" if dec else "-:--"
+        return s[: len(s) - (3 - dec)] if dec and dec < 3 else s
+    return "-" if fmt == "gear" else "--"
+
+
+def value_text(w: dict, values: SimValues) -> str:
+    fmt, dec = w.get("fmt", "number"), w.get("dec", 0)
+    v = values.num(w.get("bind", ""))
+    num = format_value(fmt, v * w.get("mul", 1), dec) if v is not None else unavailable_text(fmt, dec)
+    return f"{w.get('text', '')}{num}{w.get('unit', '')}"
+
+
+def shift_compute(w: dict, inp: dict) -> tuple[int, bool, bool]:
+    """(acesos, no ponto de troca, disponível) — igual a shiftCompute() do firmware."""
+    n = w.get("n", 10) or 10
+    rpm = inp.get("tel.rpm")
+    if rpm is None:
+        return 0, False, False
+    if w.get("mode") == "manual":
+        shift, start = float(w.get("rpm1", 7500)), float(w.get("rpm0", 5000))
+    else:
+        rev, rs, rm = inp.get("tel.rev_lights_pct"), inp.get("tel.rpm_shift"), inp.get("tel.rpm_max")
+        if rev is not None and rs is None:
+            f = max(0.0, min(1.0, rev / 100.0))
+            return max(0, min(n, _round(f * n))), f >= 0.995, True
+        if rs is not None and rs > 0:
+            shift = rs
+        elif rm is not None and rm > 0:
+            shift = rm * w.get("fb_pct", 95) / 100.0
+        else:
+            return 0, False, False
+        start = shift * w.get("start_pct", 75) / 100.0
+    if shift <= start:
+        return 0, False, False
+    f = max(0.0, min(1.0, (rpm - start) / (shift - start)))
+    lit = 0 if rpm <= start else int(f * n + 0.999)
+    lit = max(0, min(n, lit))
+    at = rpm >= shift
+    return (n if at else lit), at, True
+
+
+def shift_segment_on(i: int, n: int, lit: int, d: str) -> bool:
+    if d == "rtl":
+        return n - 1 - i < lit
+    if d == "center":
+        rank = min(i, n - 1 - i)
+        steps = (n + 1) // 2
+        lit_steps = (lit * steps + n - 1) // n
+        return rank < lit_steps
+    return i < lit

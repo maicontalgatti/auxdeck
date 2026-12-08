@@ -8,6 +8,8 @@
 //   native_tool layout <arquivo>                  -> "OK n" ou "ERR mensagem"
 //   native_tool template <tpl> k=v ...            -> texto expandido
 //   native_tool utf8copy <cap> <texto_hex>        -> hex truncado
+//   native_tool fmt <fmt> <dec> <valor>...        -> valores formatados (um por linha); "nan" = indisponível
+//   native_tool shift <arquivo_layout> <idx> rpm shift max rev   -> "lit at avail" ("-" = ausente)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,6 +92,42 @@ int main(int argc, char** argv) {
     char out[256];
     expandTemplate(argv[2], resolve, nullptr, out, sizeof(out));
     printf("%s\n", out);
+    return 0;
+  }
+  if (cmd == "fmt" && argc >= 4) {
+    int fmt = atoi(argv[2]), dec = atoi(argv[3]);
+    char out[32];
+    for (int i = 4; i < argc; i++) {
+      if (strcmp(argv[i], "nan") == 0) unavailableText(out, sizeof(out), fmt, dec);
+      else formatValue(out, sizeof(out), fmt, strtof(argv[i], nullptr), dec);
+      printf("%s\n", out);
+    }
+    return 0;
+  }
+  if (cmd == "shift" && argc >= 8) {
+    FILE* f = fopen(argv[2], "rb");
+    if (!f) return 2;
+    std::string js;
+    char tmp[1024];
+    size_t n;
+    while ((n = fread(tmp, 1, sizeof(tmp), f)) > 0) js.append(tmp, n);
+    fclose(f);
+    static Layout lay;
+    char err[128];
+    if (!parseLayout(js.data(), js.size(), lay, err, sizeof(err))) {
+      printf("ERR %s\n", err);
+      return 0;
+    }
+    const Widget& w = lay.widgets[atoi(argv[3])];
+    ShiftInput in{};
+    float* vals[4] = {&in.rpm, &in.rpmShift, &in.rpmMax, &in.revPct};
+    bool* has[4] = {&in.hasRpm, &in.hasShift, &in.hasMax, &in.hasRevPct};
+    for (int k = 0; k < 4; k++) {
+      *has[k] = strcmp(argv[4 + k], "-") != 0;
+      *vals[k] = *has[k] ? strtof(argv[4 + k], nullptr) : 0;
+    }
+    ShiftResult r = shiftCompute(w, in);
+    printf("%u %d %d\n", r.lit, r.atShift ? 1 : 0, r.available ? 1 : 0);
     return 0;
   }
   if (cmd == "utf8copy" && argc >= 4) {

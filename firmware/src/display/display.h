@@ -10,6 +10,7 @@ namespace display {
 constexpr int BAND_W = 320;
 constexpr int BAND_H = 48;
 
+void setRotation(uint8_t r);  // 1 = paisagem (padrão), 0/2 = retrato, 3 = paisagem invertida
 void keepAlive();  // reafirma SLPOUT/COLMOD/DISPON/MADCTL (recuperação de reset do painel)
 bool begin();
 LGFX& lcd();

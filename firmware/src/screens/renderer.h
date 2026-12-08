@@ -40,7 +40,20 @@ class Renderer {
     int16_t textW;
     uint32_t scrollT0;
     int32_t lastOffset;
+    uint32_t rsig;  // regras/visibilidade resolvidas
+    bool shown;
   };
+  struct Res {
+    uint32_t fg, bg;
+    bool visible;
+  };
+  bool condTrue(const Cond& c, ValueSource& src);
+  void resolve(const Widget& w, uint32_t now, ValueSource& src, Res& r);
+  bool fraction(const Widget& w, ValueSource& src, float* value, float* frac);
+  void drawValue(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force);
+  void drawTextStr(const Widget& w, State& st, uint32_t now, char* text, size_t cap, bool force);
+  void gaugeCenter(const Widget& w, State& st, ValueSource& src, bool warn, int r0, bool force);
+  Res res_[MAX_WIDGETS] = {};
   void drawWidget(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force);
   void drawText(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force);
   void drawBarLike(const Widget& w, State& st, ValueSource& src, bool force);

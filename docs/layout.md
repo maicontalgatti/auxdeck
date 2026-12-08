@@ -102,11 +102,51 @@ Aba **Editor de telas** do app:
   **grade** (2/4/8/16 px). Segure **Alt** para mover livre.
 - **Dado (bind)**: botão **…** abre a lista de todas as chaves por grupo, com descrição, busca e o valor atual;
   **+{…}** insere uma chave no texto.
-- Propriedades mostram só o que o tipo usa, com nomes específicos (ex.: “Cor do alarme”, “Pisca a partir de”).
+- **Seleção múltipla**: Shift+clique, arrastar na área vazia (caixa de seleção), Ctrl+A ou Ctrl/Shift na lista
+  de camadas. Mover, setas, copiar/colar, duplicar, remover e alinhar valem para todos; com vários selecionados
+  o **Alinhar** usa a caixa da seleção (com um só, usa a tela).
+- **Painel de customização** (o mesmo do Studio do ShiftLight):
+  - nada selecionado → **Tela**: nome, descrição, fundo, **orientação** (paisagem/retrato/invertidas);
+  - vários → **N componentes**: cor para todos;
+  - um → Nome, X/Y/L/A e as seções **Aparência** (cor/preenchimento, formato, fundo/transparente, raio, borda e
+    cor da borda, fonte, alinhamento, texto/prefixo) · **Dados** (fonte agrupada, formato, casas, unidade,
+    multiplicador, mínimo, “máximo vem de”) · **Shift light / Parâmetros** · **Outros** ·
+    **Regras de cor / alertas** · **Condições de visibilidade**.
 - **Prévia**: dados reais do PC, dados de exemplo ou **corrida simulada** (padrão na tela Telemetria sem jogo).
 
 Os tipos `tile`, `gauge` e `shift` exigem firmware **0.3.0** ou mais novo; um firmware antigo recusa o layout
 (mensagem em vermelho no editor) e mantém o anterior.
+
+## Customização avançada (firmware 0.4.0+)
+
+Campos portados do ShiftLight — mesma semântica no firmware e na prévia (testado por paridade):
+
+| Campo | Onde | Regra |
+|---|---|---|
+| `orient` (tela) | layout | `landscape` (padrão, 320×240), `portrait` (240×320), `landscape_flipped`, `portrait_flipped` |
+| `bw`, `bc` | todos | borda (0–20 px) e cor da borda |
+| `shape` | `rect`, `shift` | `rect`, `round`, `circle` |
+| `value` (tipo) | — | texto dinâmico: `text` = prefixo + valor formatado + `unit`; `fmt` `number`/`laptime`/`delta`/`gear`/`clock`, `dec` 0–6 |
+| `mul`, `min`, `maxk` | `value`, `bar`, `gauge` | multiplicador (kPa→psi 0,145038), mínimo, chave de onde vem o máximo (ex.: `tel.rpm_max`) |
+| `dir`, `segs`, `gap` | `bar` | `ltr`/`rtl`/`btt`/`ttb`/`center`, segmentos (0 = contínua), espaço |
+| `style`, `a0`, `sweep`, `thick`, `segs`, `ticks`, `nc` | `gauge` | `arc`/`needle`/`segments`, ângulo inicial (0° = topo, horário; padrão 225), abertura (padrão 270), espessura, segmentos, marcas, cor do ponteiro |
+| `mode` | `shift` | `legacy` (por `bind`, `low`/`warn`), `auto` (`start_pct` % do RPM de troca do jogo; sem ele, `fb_pct` % do RPM máximo), `manual` (`rpm0` → `rpm1`) |
+| `hz`, `colors`, `dir`, `gap` | `shift` | piscar na troca (0 = fixo), cor de cada segmento, `ltr`/`rtl`/`center` |
+| `rules` | todos | `[{f, op, v, m, c, b, hz}]` — a **primeira** verdadeira define cor (`c`), fundo (`b`) e piscar (`hz`, alterna a visibilidade) |
+| `vis` | todos | `[{f, op, v, m}]` — o elemento só aparece se **todas** forem verdadeiras |
+
+Condição: `op` `<` `<=` `>` `>=` `==` `!=` `available` `unavailable`; `m` `abs` (padrão), `pct_rpm_max`,
+`pct_rpm_shift` (o valor vira % do RPM máximo / de troca). Exemplo — RPM fica vermelho e pisca perto da troca,
+e o elemento some sem jogo:
+
+```json
+{"id":"rpm","type":"value","x":8,"y":34,"w":110,"h":34,"font":4,"bind":"tel.rpm","unit":" rpm",
+ "rules":[{"f":"tel.rpm","op":">=","v":96,"m":"pct_rpm_shift","c":"#FF2222","hz":4}],
+ "vis":[{"f":"tel.rpm","op":"available"}]}
+```
+
+Limites por layout: 40 condições, 32 regras, 64 cores de segmento. Um firmware antigo recusa campos novos e
+mantém o layout anterior.
 
 ## Desempenho e memória
 

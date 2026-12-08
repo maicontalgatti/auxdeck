@@ -77,7 +77,7 @@ def test_shift_lights_progress_and_flash():
 
     assert lit(40) == [False] * 10
     assert sum(lit(70)) == 6
-    a, b = lit(95, now=1.0), lit(95, now=1.06)
+    a, b = lit(95, now=1.0), lit(95, now=1.07)  # 8 Hz: troca a cada 62,5 ms
     assert all(a) != all(b)  # pisca no corte
 
 
@@ -132,8 +132,7 @@ def test_editor_undo_redo_copy_paste_between_screens(editor):
     ed = editor
     ed._switch("hardware")
     n = len(ed.layout["widgets"])
-    ed.canvas.sel = 0
-    ed._load_props()
+    ed.canvas.set_selection([0])
     ed._copy()
     ed._switch("clock")
     m = len(ed.layout["widgets"])
@@ -150,11 +149,11 @@ def test_editor_undo_redo_copy_paste_between_screens(editor):
 def test_editor_property_edits_coalesce(editor):
     ed = editor
     ed._switch("hardware")
-    ed.canvas.sel = 0
+    ed.canvas.set_selection([0])
     ed._load_props()
     x0 = ed.layout["widgets"][0]["x"]
     for x in (20, 21, 22, 23):
-        ed.p_x.setValue(x)
+        ed._patch({"x": x}, "x")
     assert ed.layout["widgets"][0]["x"] == 23
     ed.undo()
     assert ed.layout["widgets"][0]["x"] == x0
@@ -181,3 +180,75 @@ def test_editor_save_marks_clean(editor):
 
 def test_all_screens_have_presets():
     assert set(SCREENS) - {p.screen for p in builtin_presets()} <= {"ambient"}
+
+
+# --- painel de customização (estilo ShiftLight) e seleção múltipla -------------------------------
+def test_panel_modes_follow_selection(editor):
+    ed = editor
+    ed._switch("telemetry")
+    ed.canvas.set_selection([])
+    ed._load_props()
+    assert ed.panel._content.findChild(type(ed.panel), None) is None
+    titles = [lb.text() for lb in ed.panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
+    assert "Tela" in titles
+    ed.canvas.set_selection([0, 1, 2])
+    ed._load_props()
+    titles = [lb.text() for lb in ed.panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
+    assert "3 componentes" in titles
+
+
+def test_patch_applies_to_multi_selection_and_undoes_in_one_step(editor):
+    ed = editor
+    ed._switch("telemetry")
+    before = json.dumps(ed.layout)
+    ed.canvas.set_selection([0, 1])
+    ed._patch({"color": "#123456"})
+    assert ed.layout["widgets"][0]["color"] == ed.layout["widgets"][1]["color"] == "#123456"
+    ed.undo()
+    assert ed.layout == json.loads(before)
+
+
+def test_rules_and_visibility_through_panel_validate(editor):
+    from desktop.layout_editor.model import validate_layout
+    ed = editor
+    ed._switch("telemetry")
+    ed._add("value")
+    ed._patch({"rules": [{"f": "tel.rpm", "op": ">=", "v": 95, "m": "pct_rpm_shift", "c": "#FF0000", "hz": 4}],
+               "vis": [{"f": "tel.rpm", "op": "available"}], "fmt": "laptime", "bind": "tel.lap_time_ms"})
+    validate_layout(ed.layout)
+    ed._load_props()  # reconstruir o painel com regras não pode falhar
+
+
+def test_orientation_change_clamps_widgets(editor):
+    from desktop.layout_editor.model import screen_size
+    ed = editor
+    ed._switch("clock")
+    ed._patch_layout({"orient": "portrait"})
+    sw, sh = screen_size(ed.layout)
+    assert (sw, sh) == (240, 320)
+    assert all(w["x"] + w["w"] <= sw and w["y"] + w["h"] <= sh for w in ed.layout["widgets"])
+    assert ed.canvas.width() == 240 * ed.canvas.scale + 2
+
+
+def test_align_multi_uses_selection_bounds(editor):
+    ed = editor
+    ed._switch("telemetry")
+    ed._insert({"type": "rect", "x": 10, "y": 10, "w": 20, "h": 20}, {"type": "rect", "x": 50, "y": 60, "w": 30, "h": 20})
+    a, b = ed.canvas.selection()
+    ed._align("left")
+    assert ed.layout["widgets"][a]["x"] == ed.layout["widgets"][b]["x"] == 10
+    ed._align("bottom")
+    assert ed.layout["widgets"][a]["y"] + 20 == ed.layout["widgets"][b]["y"] + 20 == 80
+
+
+def test_copy_paste_multiple(editor):
+    ed = editor
+    ed._switch("telemetry")
+    n = len(ed.layout["widgets"])
+    ed.canvas.set_selection([0, 1])
+    ed._copy()
+    ed._paste()
+    assert len(ed.layout["widgets"]) == n + 2
+    assert ed.canvas.selection() == [n, n + 1]
+    ed._remove()
+    assert len(ed.layout["widgets"]) == n

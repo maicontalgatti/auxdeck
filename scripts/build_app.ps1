@@ -17,7 +17,7 @@ if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
 New-Item -ItemType Directory $pkg | Out-Null
 Copy-Item dist\ESP32DesktopCompanion $pkg -Recurse
 Copy-Item installer\install.ps1, installer\uninstall.ps1, installer\INSTALAR.bat, installer\DESINSTALAR.bat, installer\LEIA-ME.txt $pkg
-$zip = Join-Path $root 'dist\ESP32DesktopCompanion-0.3.0-win64.zip'
+$zip = Join-Path $root 'dist\ESP32DesktopCompanion-0.4.0-win64.zip'
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path (Join-Path $pkg '*') -DestinationPath $zip
 Write-Host "Pacote: $zip"

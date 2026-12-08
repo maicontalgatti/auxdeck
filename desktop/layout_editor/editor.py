@@ -13,17 +13,17 @@ from typing import Callable
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
-                               QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,
+                               QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget,
-                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .canvas import LayoutCanvas, pil_to_qpixmap
-from .model import (ALIGNS, KEY_GROUPS, KNOWN_KEYS, MAX_LAYOUT_BYTES, MAX_WIDGETS, SCREEN_H, SCREEN_LABELS,
-                    SCREEN_W, SCREENS, WIDGET_LABELS, WIDGET_TYPES, LayoutError, clone, new_widget,
-                    validate_layout)
+from .model import (KEY_GROUPS, MAX_LAYOUT_BYTES, MAX_WIDGETS, SCREEN_LABELS, SCREEN_W, SCREENS,
+                    WIDGET_LABELS, WIDGET_TYPES, LayoutError, clone, new_widget, screen_size, validate_layout)
 from .presets import Preset, all_presets, delete_user_preset, sample_art, sample_values, save_user_preset
+from .props_panel import PropertiesPanel
 from .render import PreviewRenderer, SimValues
 
 TYPE_LABELS = WIDGET_LABELS
@@ -61,38 +61,6 @@ LABELS = {
     "play": {"color2": "Cor pausado"},
     "eq": {"color2": "Cor parado"},
 }
-
-
-class ColorButton(QPushButton):
-    def __init__(self, on_change: Callable[[str | None], None], allow_none: bool = False):
-        super().__init__()
-        self._on_change = on_change
-        self._allow_none = allow_none
-        self.value: str | None = None
-        self.clicked.connect(self._pick)
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.customContextMenuRequested.connect(lambda _p: self._clear())
-
-    def set_value(self, v: str | None) -> None:
-        self.value = v
-        if v:
-            fg = "#000" if QColor(v).lightness() > 140 else "#fff"
-            self.setStyleSheet(f"background:{v}; color:{fg}; border:1px solid #555; padding:3px;")
-            self.setText(v.upper())
-        else:
-            self.setStyleSheet("")
-            self.setText("(padrão)")
-
-    def _pick(self) -> None:
-        c = QColorDialog.getColor(QColor(self.value or "#FFFFFF"), self, "Cor")
-        if c.isValid():
-            self.set_value(c.name().upper())
-            self._on_change(self.value)
-
-    def _clear(self) -> None:
-        if self._allow_none:
-            self.set_value(None)
-            self._on_change(None)
 
 
 # --- seletor de dados ----------------------------------------------------------------------
@@ -322,32 +290,33 @@ class LayoutEditor(QWidget):
 
         self.canvas = LayoutCanvas(values, editable=True)
         self.canvas.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.canvas.selected.connect(self._select)
-        self.canvas.geometry_changed.connect(lambda _i: (self._load_props(), self._validate()))
+        self.canvas.selection_changed.connect(self._selection_changed)
+        self.canvas.geometry_changed.connect(lambda _i: (self._geom_debounce.start(), self._validate()))
+        self._geom_debounce = QTimer(self)
+        self._geom_debounce.setSingleShot(True)
+        self._geom_debounce.setInterval(150)
+        self._geom_debounce.timeout.connect(self._load_props)
         self.canvas.edit_started.connect(lambda: self._checkpoint())
         self.canvas.grid = 4
 
         self._build_toolbar()
         self.list = QListWidget()
-        self.list.currentRowChanged.connect(self._select_from_list)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.list.itemSelectionChanged.connect(self._select_from_list)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(lambda p: self._context_menu(self.list.mapToGlobal(p)))
         self.canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(lambda p: self._context_menu(self.canvas.mapToGlobal(p)))
-        self.form = QFormLayout()
-        self._rows: dict[str, QWidget] = {}
-        self._build_props()
-        props = QWidget()
-        props.setLayout(self.form)
+        self.panel = PropertiesPanel(self._patch, self._patch_layout, lambda: self.canvas.values)
         scroll = QScrollArea()
-        scroll.setWidget(props)
+        scroll.setWidget(self.panel)
         scroll.setWidgetResizable(True)
-        scroll.setMinimumWidth(330)
+        scroll.setMinimumWidth(400)
+        self.props_scroll = scroll
 
         right = QVBoxLayout()
-        right.addWidget(QLabel("Elementos (de baixo para cima na ordem de desenho)"))
-        right.addWidget(self.list, 2)
-        right.addWidget(QLabel("Propriedades"))
+        right.addWidget(QLabel("Camadas (de baixo para cima; Ctrl/Shift+clique seleciona vários)"))
+        right.addWidget(self.list, 1)
         right.addWidget(scroll, 3)
 
         self.msg = QLabel()
@@ -370,10 +339,10 @@ class LayoutEditor(QWidget):
         left = QVBoxLayout()
         left.addWidget(self.canvas, 0, Qt.AlignmentFlag.AlignTop)
         left.addLayout(self.view_row)
-        hint = QLabel("Arraste para mover · alça verde redimensiona · ímã encaixa em bordas/centros (linha rosa; "
-                      "segure Alt para soltar livre) · setas = 1 px, Shift+setas = 10 px · Ctrl+Z/Ctrl+Y desfazer/"
-                      "refazer · Ctrl+C/V copiar e colar (entre telas também) · Ctrl+D duplicar · Del remover · "
-                      "botão direito = mais opções")
+        hint = QLabel("Arraste para mover · alça verde redimensiona · Shift+clique ou arrastar no vazio seleciona "
+                      "vários · ímã encaixa em bordas/centros (linha rosa; Alt = livre) · setas = 1 px, Shift = 10 px · "
+                      "Ctrl+Z/Ctrl+Y · Ctrl+C/V (entre telas também) · Ctrl+D duplicar · Ctrl+A tudo · Del remover · "
+                      "Esc limpa seleção · botão direito = mais opções")
         hint.setStyleSheet("color:#888")
         hint.setWordWrap(True)
         hint.setMaximumWidth(SCREEN_W * 2 + 2)
@@ -393,7 +362,8 @@ class LayoutEditor(QWidget):
                         ("Ctrl+Shift+Z", self.redo), (QKeySequence.StandardKey.Copy, self._copy),
                         (QKeySequence.StandardKey.Paste, self._paste), ("Ctrl+D", self._duplicate),
                         (QKeySequence.StandardKey.Delete, self._remove), ("Ctrl+S", self._save),
-                        ("PgUp", lambda: self._move(1)), ("PgDown", lambda: self._move(-1))):
+                        ("PgUp", lambda: self._move(1)), ("PgDown", lambda: self._move(-1)),
+                        (QKeySequence.StandardKey.SelectAll, self._select_all)):
             sc = QShortcut(QKeySequence(seq), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
@@ -435,21 +405,16 @@ class LayoutEditor(QWidget):
                 add_menu.addAction(TYPE_LABELS[t], lambda t=t: self._add(t))
 
         align_menu = QMenu(self)
-        for text, fn in (("Encostar à esquerda", lambda w: w.update(x=MARGIN)),
-                         ("Centralizar na horizontal", lambda w: w.update(x=(SCREEN_W - w["w"]) // 2)),
-                         ("Encostar à direita", lambda w: w.update(x=SCREEN_W - MARGIN - w["w"])),
-                         (None, None),
-                         ("Encostar no topo", lambda w: w.update(y=MARGIN)),
-                         ("Centralizar na vertical", lambda w: w.update(y=(SCREEN_H - w["h"]) // 2)),
-                         ("Encostar embaixo", lambda w: w.update(y=SCREEN_H - MARGIN - w["h"])),
-                         (None, None),
-                         ("Largura total (com margem)", lambda w: w.update(x=MARGIN, w=SCREEN_W - 2 * MARGIN)),
-                         ("Tela inteira", lambda w: w.update(x=0, y=0, w=SCREEN_W, h=SCREEN_H)),
-                         ("Arredondar posição na grade", self._round_to_grid)):
+        for text, mode in (("⇤ Alinhar à esquerda", "left"), ("↔ Centralizar na horizontal", "hcenter"),
+                           ("⇥ Alinhar à direita", "right"), (None, None), ("⤒ Alinhar no topo", "top"),
+                           ("↕ Centralizar na vertical", "vcenter"), ("⤓ Alinhar embaixo", "bottom"), (None, None),
+                           ("Largura total (com margem)", "fullw"), ("Tela inteira", "full"),
+                           ("Arredondar posição na grade", "grid")):
             if text is None:
                 align_menu.addSeparator()
             else:
-                align_menu.addAction(text, lambda fn=fn: self._geom(fn))
+                align_menu.addAction(text, lambda mode=mode: self._align(mode))
+        align_menu.addSection("Um elemento: em relação à tela · vários: em relação à seleção")
 
         self.grid_box = QComboBox()
         for label, g in (("Grade: livre", 0), ("Grade: 2 px", 2), ("Grade: 4 px", 4), ("Grade: 8 px", 8),
@@ -496,214 +461,70 @@ class LayoutEditor(QWidget):
         self.view_row.addWidget(self.outline_chk)
         self.view_row.addStretch(1)
 
-    # -- propriedades ----------------------------------------------------------------------------
-    def _build_props(self) -> None:
-        self.p_id = QLineEdit()
-        self.p_id.setMaxLength(15)
-        self.p_type = QLabel()
-        self.p_x, self.p_y, self.p_w, self.p_h = (QSpinBox() for _ in range(4))
-        for sb, mx in ((self.p_x, SCREEN_W - 1), (self.p_y, SCREEN_H - 1), (self.p_w, SCREEN_W), (self.p_h, SCREEN_H)):
-            sb.setRange(0 if sb in (self.p_x, self.p_y) else 1, mx)
-        pos = QHBoxLayout()
-        for lbl, sb in (("X", self.p_x), ("Y", self.p_y)):
-            pos.addWidget(QLabel(lbl))
-            pos.addWidget(sb, 1)
-        size = QHBoxLayout()
-        for lbl, sb in (("L", self.p_w), ("A", self.p_h)):
-            size.addWidget(QLabel(lbl))
-            size.addWidget(sb, 1)
-        self.p_font = QComboBox()
-        for k, v in FONT_LABELS.items():
-            self.p_font.addItem(v, k)
-        self.p_color = ColorButton(lambda v: self._set("color", v))
-        self.p_color2 = ColorButton(lambda v: self._set("color2", v), allow_none=True)
-        self.p_bg = ColorButton(lambda v: self._set("bg", v), allow_none=True)
-        self.p_bind = QComboBox()
-        self.p_bind.setEditable(True)
-        self.p_bind.addItem("")
-        for k, desc in KNOWN_KEYS.items():
-            self.p_bind.addItem(k)
-            self.p_bind.setItemData(self.p_bind.count() - 1, desc, Qt.ItemDataRole.ToolTipRole)
-        b_pick = QPushButton("…")
-        b_pick.setToolTip("Escolher dado da lista (com descrição)")
-        b_pick.setFixedWidth(28)
-        b_pick.clicked.connect(self._pick_bind)
-        self.bind_desc = QLabel()
-        self.bind_desc.setStyleSheet("color:#888")
-        bind_row = QHBoxLayout()
-        bind_row.addWidget(self.p_bind, 1)
-        bind_row.addWidget(b_pick)
-        self.p_text = QLineEdit()
-        self.p_text.setPlaceholderText("ex.: CPU {hw.cpu}%  (vazio = usa o dado)")
-        b_ins = QPushButton("+{…}")
-        b_ins.setToolTip("Inserir um dado no texto")
-        b_ins.setFixedWidth(40)
-        b_ins.clicked.connect(self._insert_key)
-        text_row = QHBoxLayout()
-        text_row.addWidget(self.p_text, 1)
-        text_row.addWidget(b_ins)
-        self.p_placeholder = QLineEdit()
-        self.p_placeholder.setPlaceholderText("mostrado quando o dado não existe")
-        self.p_label = QLineEdit()
-        self.p_label.setMaxLength(23)
-        self.p_label.setPlaceholderText("ex.: ÁGUA °C")
-        self.p_align = QComboBox()
-        for a, lbl in zip(ALIGNS, ("esquerda", "centro", "direita")):
-            self.p_align.addItem(lbl, a)
-        self.p_scroll = QCheckBox("rolar texto longo")
-        self.p_visible = QCheckBox("visível")
-
-        def num(lo, hi, special=None, dec=1):
-            sb = QDoubleSpinBox()
-            sb.setRange(lo, hi)
-            sb.setDecimals(dec)
-            if special:
-                sb.setSpecialValueText(special)
-            return sb
-
-        self.p_max = num(0.01, 100000, dec=2)
-        self.p_warn = num(-1, 100000, "(sem)")
-        self.p_low = num(-1, 100000, "(sem)")
-        self.p_radius = QSpinBox()
-        self.p_radius.setRange(0, 60)
-        self.p_n = QSpinBox()
-        self.p_n.setRange(1, 24)
-
-        def wrap(layout) -> QWidget:
-            w = QWidget()
-            layout.setContentsMargins(0, 0, 0, 0)
-            w.setLayout(layout)
-            return w
-
-        rows = [("id", "Id", self.p_id), ("type", "Tipo", self.p_type), ("x", "Posição", wrap(pos)),
-                ("y", "Tamanho", wrap(size)), ("bind", "Dado (bind)", wrap(bind_row)),
-                ("bind_desc", "", self.bind_desc), ("text", "Texto/modelo", wrap(text_row)),
-                ("label", "Rótulo", self.p_label), ("placeholder", "Se vazio", self.p_placeholder),
-                ("font", "Fonte", self.p_font), ("align", "Alinhamento", self.p_align),
-                ("color", "Cor", self.p_color), ("color2", "Cor 2", self.p_color2), ("bg", "Fundo", self.p_bg),
-                ("max", "Máximo", self.p_max), ("low", "Alerta <", self.p_low), ("warn", "Alerta ≥", self.p_warn),
-                ("n", "Segmentos", self.p_n), ("radius", "Raio", self.p_radius), ("scroll", "", self.p_scroll),
-                ("visible", "", self.p_visible)]
-        for key, label, w in rows:
-            self.form.addRow(label, w)
-            self._rows[key] = w
-
-        self.p_id.textEdited.connect(lambda v: self._set("id", v, refresh_list=True, tag="id"))
-        for key, sb in (("x", self.p_x), ("y", self.p_y), ("w", self.p_w), ("h", self.p_h),
-                        ("radius", self.p_radius), ("n", self.p_n)):
-            sb.valueChanged.connect(lambda v, key=key: self._set(key, int(v), tag=key))
-        self.p_font.currentIndexChanged.connect(lambda _i: self._set("font", self.p_font.currentData()))
-        self.p_bind.currentTextChanged.connect(lambda v: self._set("bind", v.strip() or None, refresh_list=True,
-                                                                   tag="bind"))
-        self.p_text.textEdited.connect(lambda v: self._set("text", v or None, refresh_list=True, tag="text"))
-        self.p_label.textEdited.connect(lambda v: self._set("label", v or None, tag="label"))
-        self.p_placeholder.textEdited.connect(lambda v: self._set("placeholder", v or None, tag="ph"))
-        self.p_align.currentIndexChanged.connect(lambda _i: self._set("align", self.p_align.currentData()))
-        self.p_scroll.toggled.connect(lambda v: self._set("scroll", True if v else None))
-        self.p_visible.toggled.connect(lambda v: self._set("visible", None if v else False, refresh_list=True))
-        self.p_max.valueChanged.connect(lambda v: self._set("max", int(v) if float(v).is_integer() else float(v),
-                                                            tag="max"))
-        self.p_warn.valueChanged.connect(lambda v: self._set("warn", None if v < 0 else self._num(v), tag="warn"))
-        self.p_low.valueChanged.connect(lambda v: self._set("low", None if v < 0 else self._num(v), tag="low"))
-
-    @staticmethod
-    def _num(v: float):
-        return int(v) if float(v).is_integer() else round(float(v), 2)
-
-    def _apply_visibility(self, w: dict | None) -> None:
-        keys = COMMON | PROPS.get(w["type"], set()) if w else set(self._rows)
-        if w and "bind" in keys:
-            keys = keys | {"bind_desc"}
-        labels = {**LABELS["default"], **(LABELS.get(w["type"], {}) if w else {})}
-        for key, field in self._rows.items():
-            self.form.setRowVisible(field, key in keys or key in ("id", "type", "x", "y"))
-            if key in labels:
-                lbl = self.form.labelForField(field)
-                if lbl:
-                    lbl.setText(labels[key])
-
+    # -- propriedades (painel do ShiftLight) ------------------------------------------------------
     @property
     def layout(self) -> dict:
         return self.layouts[self.screen]
+
+    def _dims(self) -> tuple[int, int]:
+        return screen_size(self.layout)
 
     def _cur(self) -> dict | None:
         ws = self.layout["widgets"]
         return ws[self.canvas.sel] if 0 <= self.canvas.sel < len(ws) else None
 
-    def _set(self, key: str, value, refresh_list: bool = False, tag: str | None = None) -> None:
-        if self._loading:
+    def _selected(self) -> list[dict]:
+        ws = self.layout["widgets"]
+        return [ws[i] for i in self.canvas.selection()]
+
+    def _clamp(self, w: dict) -> None:
+        sw, sh = self._dims()
+        w["w"] = max(1, min(w["w"], sw))
+        w["h"] = max(1, min(w["h"], sh))
+        w["x"] = max(0, min(w["x"], sw - w["w"]))
+        w["y"] = max(0, min(w["y"], sh - w["h"]))
+
+    def _patch(self, changes: dict, tag: str | None = None) -> None:
+        """Aplica `changes` a todos os selecionados (None = remove a chave). Um passo de desfazer."""
+        ws = self._selected()
+        if not ws or all((w.get(k) == v) if v is not None else (k not in w) for w in ws for k, v in changes.items()):
             return
-        w = self._cur()
-        if w is None:
-            return
-        if w.get(key) == value or (value is None and key not in w):
-            return
-        self._checkpoint(f"{self.canvas.sel}:{tag}" if tag else None)
-        if value is None or value == "":
-            w.pop(key, None)
-        else:
-            w[key] = value
-        if key in ("x", "y", "w", "h"):  # mantém dentro da tela
-            w["w"] = min(w["w"], SCREEN_W - w["x"])
-            w["h"] = min(w["h"], SCREEN_H - w["y"])
-        if key == "bind":
-            self.bind_desc.setText(KNOWN_KEYS.get(value or "", ""))
-        if refresh_list:
+        self._checkpoint(f"{self.canvas.selection()}:{tag}" if tag else None)
+        for w in ws:
+            for k, v in changes.items():
+                if v is None:
+                    w.pop(k, None)
+                else:
+                    w[k] = clone(v) if isinstance(v, (list, dict)) else v
+            if {"x", "y", "w", "h"} & changes.keys():
+                self._clamp(w)
+        if {"id", "bind", "text", "label", "visible", "lock"} & changes.keys():
             self._refresh_list(keep=True)
         self.canvas.update()
         self._validate()
 
+    def _patch_layout(self, changes: dict, tag: str | None = None) -> None:
+        L = self.layout
+        if all((L.get(k) == v) if v is not None else (k not in L) for k, v in changes.items()):
+            return
+        self._checkpoint(f"layout:{tag}" if tag else None)
+        for k, v in changes.items():
+            if v is None:
+                L.pop(k, None)
+            else:
+                L[k] = v
+        if "orient" in changes:  # elementos que sobram ficam dentro da nova área
+            for w in L["widgets"]:
+                self._clamp(w)
+            self.canvas.set_layout(L)
+        self.canvas.update()
+        self._validate()
+
     def _load_props(self) -> None:
-        w = self._cur()
-        self._loading = True
-        try:
-            self._apply_visibility(w)
-            for field in self._rows.values():
-                field.setEnabled(w is not None)
-            if not w:
-                self.p_type.setText("(nada selecionado — clique num elemento)")
-                return
-            self.p_id.setText(w.get("id", ""))
-            self.p_type.setText(TYPE_LABELS.get(w["type"], w["type"]))
-            self.p_x.setValue(w["x"])
-            self.p_y.setValue(w["y"])
-            self.p_w.setValue(w["w"])
-            self.p_h.setValue(w["h"])
-            self.p_font.setCurrentIndex(max(0, w.get("font", 2) - 1))
-            self.p_color.set_value(w.get("color"))
-            self.p_color2.set_value(w.get("color2"))
-            self.p_bg.set_value(w.get("bg"))
-            self.p_bind.setCurrentText(w.get("bind", ""))
-            self.bind_desc.setText(KNOWN_KEYS.get(w.get("bind", ""), ""))
-            self.p_text.setText(w.get("text", ""))
-            self.p_label.setText(w.get("label", ""))
-            self.p_placeholder.setText(w.get("placeholder", ""))
-            self.p_align.setCurrentIndex(max(0, ALIGNS.index(w.get("align", "left"))))
-            self.p_scroll.setChecked(bool(w.get("scroll", False)))
-            self.p_visible.setChecked(bool(w.get("visible", True)))
-            self.p_max.setValue(float(w.get("max", 100)))
-            self.p_warn.setValue(float(w.get("warn", -1)))
-            self.p_low.setValue(float(w["low"]) if w.get("low") is not None else -1)
-            self.p_radius.setValue(int(w.get("radius", 0)))
-            self.p_n.setValue(int(w.get("n", 10)))
-        finally:
-            self._loading = False
-
-    def _pick_bind(self) -> None:
-        w = self._cur()
-        if not w:
-            return
-        dlg = KeyPicker(self.canvas.values, self, numeric_only=w["type"] in ("bar", "progress", "gauge", "shift"))
-        if dlg.exec() and dlg.key:
-            self.p_bind.setCurrentText(dlg.key)
-
-    def _insert_key(self) -> None:
-        if not self._cur():
-            return
-        dlg = KeyPicker(self.canvas.values, self)
-        if dlg.exec() and dlg.key:
-            self.p_text.insert("{" + dlg.key + "}")
-            self._set("text", self.p_text.text() or None, refresh_list=True)
+        bar = self.props_scroll.verticalScrollBar()
+        pos = bar.value()
+        self.panel.set_context(self.layout, self._selected())
+        QTimer.singleShot(0, lambda: bar.setValue(pos))
 
     # -- desfazer / refazer ---------------------------------------------------------------------
     def _dump(self, screen: str | None = None) -> str:
@@ -725,10 +546,11 @@ class LayoutEditor(QWidget):
         self._update_history_buttons()
 
     def _restore(self, snap: str) -> None:
-        sel = self.canvas.sel
+        sel, primary = self.canvas.selection(), self.canvas.sel
         self.layouts[self.screen] = json.loads(snap)
         self.canvas.set_layout(self.layout)
-        self.canvas.sel = sel if sel < len(self.layout["widgets"]) else -1
+        n = len(self.layout["widgets"])
+        self.canvas.set_selection([i for i in sel if i < n], primary if primary < n else None)
         self._last_tag = None
         self._refresh_list(keep=True)
         self._load_props()
@@ -754,7 +576,6 @@ class LayoutEditor(QWidget):
 
     # -- lista ---------------------------------------------------------------------------------
     def _refresh_list(self, keep: bool = False) -> None:
-        row = self.canvas.sel
         self.list.blockSignals(True)
         self.list.clear()
         for w in self.layout["widgets"]:
@@ -762,22 +583,38 @@ class LayoutEditor(QWidget):
             detail = w.get("label") or w.get("text") or w.get("bind")
             if detail:
                 label += f"  [{detail}]"
-            it = QListWidgetItem(label)
+            flags = ("  ◌ oculto" if not w.get("visible", True) else "") + ("  🔒" if w.get("lock") else "") + \
+                    ("  ⚑" if w.get("rules") or w.get("vis") else "")
+            it = QListWidgetItem(label + flags)
             if not w.get("visible", True):
                 it.setForeground(QColor("#777"))
             self.list.addItem(it)
-        self.list.setCurrentRow(row if keep else -1)
+        self._sync_list_selection()
         self.list.blockSignals(False)
 
-    def _select(self, idx: int) -> None:
+    def _sync_list_selection(self) -> None:
         self.list.blockSignals(True)
-        self.list.setCurrentRow(idx)
+        self.list.clearSelection()
+        for i in self.canvas.selection():
+            if i < self.list.count():
+                self.list.item(i).setSelected(True)
+        if self.canvas.sel >= 0 and self.canvas.sel < self.list.count():
+            self.list.setCurrentRow(self.canvas.sel, self.list.selectionModel().SelectionFlag.NoUpdate)
         self.list.blockSignals(False)
+
+    def _selection_changed(self) -> None:
+        self._sync_list_selection()
         self._load_props()
 
-    def _select_from_list(self, idx: int) -> None:
-        self.canvas.set_selected(idx)
+    def _select_from_list(self) -> None:
+        rows = sorted(self.list.row(it) for it in self.list.selectedItems())
+        cur = self.list.currentRow()
+        self.canvas.set_selection(rows, cur if cur in rows else None)
         self._load_props()
+
+    def _select_all(self) -> None:
+        self.canvas.set_selection([i for i, w in enumerate(self.layout["widgets"]) if not w.get("lock")])
+        self._selection_changed()
 
     def _switch(self, screen: str) -> None:
         self.screen = screen
@@ -785,7 +622,7 @@ class LayoutEditor(QWidget):
             self.screen_box.blockSignals(True)
             self.screen_box.setCurrentIndex(SCREENS.index(screen))
             self.screen_box.blockSignals(False)
-        self.canvas.sel = -1
+        self.canvas.set_selection([])
         self.canvas.set_layout(self.layout)
         self._last_tag = None
         self._refresh_list()
@@ -840,20 +677,20 @@ class LayoutEditor(QWidget):
             n += 1
         return f"{base}{n}"
 
-    def _insert(self, w: dict) -> bool:
+    def _insert(self, *items: dict) -> bool:
         ws = self.layout["widgets"]
-        if len(ws) >= MAX_WIDGETS:
+        if len(ws) + len(items) > MAX_WIDGETS:
             self.msg.setStyleSheet("color:#E22134")
             self.msg.setText(f"Limite de {MAX_WIDGETS} elementos por tela atingido.")
             return False
         self._checkpoint()
-        w["id"] = self._unique_id(w.get("id", w["type"]))
-        w["w"] = min(w["w"], SCREEN_W)
-        w["h"] = min(w["h"], SCREEN_H)
-        w["x"] = max(0, min(w["x"], SCREEN_W - w["w"]))
-        w["y"] = max(0, min(w["y"], SCREEN_H - w["h"]))
-        ws.append(w)
-        self.canvas.sel = len(ws) - 1
+        new = []
+        for w in items:
+            w["id"] = self._unique_id(w.get("id", w["type"]))
+            self._clamp(w)
+            ws.append(w)
+            new.append(len(ws) - 1)
+        self.canvas.set_selection(new)
         self._refresh_list(keep=True)
         self._load_props()
         self.canvas.update()
@@ -864,38 +701,44 @@ class LayoutEditor(QWidget):
         self._insert(new_widget(wtype))
 
     def _duplicate(self) -> None:
-        w = self._cur()
-        if w:
-            c = clone(w)
+        items = [clone(w) for w in self._selected()]
+        for c in items:
             c["x"] += 8
             c["y"] += 8
-            self._insert(c)
+        if items:
+            self._insert(*items)
 
     def _copy(self) -> None:
-        w = self._cur()
-        if w:
-            QApplication.clipboard().setText(json.dumps({CLIP_MARK: w}, ensure_ascii=False))
+        items = self._selected()
+        if items:
+            QApplication.clipboard().setText(json.dumps({CLIP_MARK: items}, ensure_ascii=False))
             self.msg.setStyleSheet("color:#888")
-            self.msg.setText(f"'{w.get('id')}' copiado — Ctrl+V cola nesta ou em outra tela")
+            names = ", ".join(f"'{w.get('id')}'" for w in items[:4]) + ("…" if len(items) > 4 else "")
+            self.msg.setText(f"{names} copiado(s) — Ctrl+V cola nesta ou em outra tela")
 
     def _paste(self) -> None:
         try:
             data = json.loads(QApplication.clipboard().text())
-            w = data[CLIP_MARK]
-            assert isinstance(w, dict) and w.get("type") in WIDGET_TYPES
+            items = data[CLIP_MARK]
+            items = items if isinstance(items, list) else [items]
+            assert items and all(isinstance(w, dict) and w.get("type") in WIDGET_TYPES for w in items)
         except (ValueError, KeyError, TypeError, AssertionError):
             return
-        w = clone(w)
-        if any(o.get("id") == w.get("id") and o["x"] == w["x"] and o["y"] == w["y"] for o in self.layout["widgets"]):
-            w["x"] += 8
-            w["y"] += 8
-        self._insert(w)
+        items = [clone(w) for w in items]
+        ws = self.layout["widgets"]
+        if any(o.get("id") == w.get("id") and o["x"] == w["x"] and o["y"] == w["y"] for w in items for o in ws):
+            for w in items:
+                w["x"] += 8
+                w["y"] += 8
+        self._insert(*items)
 
     def _remove(self) -> None:
-        if self._cur() is not None:
+        sel = self.canvas.selection()
+        if sel:
             self._checkpoint()
-            del self.layout["widgets"][self.canvas.sel]
-            self.canvas.sel = -1
+            for i in reversed(sel):
+                del self.layout["widgets"][i]
+            self.canvas.set_selection([])
             self._refresh_list()
             self._load_props()
             self.canvas.update()
@@ -907,39 +750,71 @@ class LayoutEditor(QWidget):
         if 0 <= i < len(ws) and 0 <= j < len(ws):
             self._checkpoint()
             ws[i], ws[j] = ws[j], ws[i]
-            self.canvas.sel = j
+            self.canvas.set_selection([j])
             self._refresh_list(keep=True)
             self.canvas.update()
 
-    def _geom(self, fn) -> None:
-        w = self._cur()
-        if not w:
+    def _align(self, mode: str) -> None:
+        """Como no ShiftLight: 1 elemento alinha na tela; vários alinham entre si (caixa da seleção)."""
+        sel = [w for w in self._selected() if not w.get("lock")]
+        if not sel:
             return
+        sw, sh = self._dims()
         self._checkpoint()
-        fn(w)
-        w["x"] = max(0, min(w["x"], SCREEN_W - 1))
-        w["y"] = max(0, min(w["y"], SCREEN_H - 1))
-        w["w"] = max(1, min(w["w"], SCREEN_W - w["x"]))
-        w["h"] = max(1, min(w["h"], SCREEN_H - w["y"]))
+        single = len(sel) == 1
+        min_x = 0 if single else min(w["x"] for w in sel)
+        max_x = sw if single else max(w["x"] + w["w"] for w in sel)
+        min_y = 0 if single else min(w["y"] for w in sel)
+        max_y = sh if single else max(w["y"] + w["h"] for w in sel)
+        g = self.canvas.grid or 4
+        for w in sel:
+            if mode == "left":
+                w["x"] = min_x
+            elif mode == "right":
+                w["x"] = max_x - w["w"]
+            elif mode == "hcenter":
+                w["x"] = round((min_x + max_x - w["w"]) / 2)
+            elif mode == "top":
+                w["y"] = min_y
+            elif mode == "bottom":
+                w["y"] = max_y - w["h"]
+            elif mode == "vcenter":
+                w["y"] = round((min_y + max_y - w["h"]) / 2)
+            elif mode == "fullw":
+                w.update(x=MARGIN, w=sw - 2 * MARGIN)
+            elif mode == "full":
+                w.update(x=0, y=0, w=sw, h=sh)
+            elif mode == "grid":
+                for k in ("x", "y", "w", "h"):
+                    w[k] = max(1 if k in ("w", "h") else 0, int(round(w[k] / g) * g))
+            self._clamp(w)
         self._load_props()
         self.canvas.update()
         self._validate()
 
-    def _round_to_grid(self, w: dict) -> None:
-        g = self.canvas.grid or 4
-        for k in ("x", "y", "w", "h"):
-            w[k] = max(1 if k in ("w", "h") else 0, int(round(w[k] / g) * g))
+    def _toggle(self, key: str) -> None:
+        ws = self._selected()
+        if not ws:
+            return
+        if key == "visible":
+            on = not ws[0].get("visible", True)
+            self._patch({"visible": None if on else False})
+        else:
+            self._patch({key: None if ws[0].get(key) else True})
+        self._load_props()
 
     def _context_menu(self, pos) -> None:
         m = QMenu(self)
-        has = self._cur() is not None
+        has = bool(self.canvas.selection())
         for text, fn, need in (("Copiar", self._copy, True), ("Colar", self._paste, False),
                                ("Duplicar", self._duplicate, True), ("Remover", self._remove, True),
                                (None, None, False),
                                ("Trazer para frente", lambda: self._move(1), True),
                                ("Enviar para trás", lambda: self._move(-1), True),
-                               ("Mostrar/ocultar", lambda: self.p_visible.toggle(), True),
+                               ("Mostrar / ocultar", lambda: self._toggle("visible"), True),
+                               ("Travar / destravar", lambda: self._toggle("lock"), True),
                                (None, None, False),
+                               ("Selecionar tudo", self._select_all, False),
                                ("Desfazer", self.undo, False), ("Refazer", self.redo, False)):
             if text is None:
                 m.addSeparator()
