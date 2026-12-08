@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "screen": "spotify",
+  "bg": "#000000",
+  "widgets": [
+    {"id": "clock", "type": "text", "x": 12, "y": 5, "w": 70, "h": 20, "font": 2, "color": "#FFFFFF", "bind": "clock.hm"},
+    {"id": "source", "type": "text", "x": 90, "y": 5, "w": 150, "h": 20, "font": 1, "color": "#7A7A7A", "bind": "media.source", "align": "center"},
+    {"id": "play", "type": "play", "x": 262, "y": 7, "w": 16, "h": 16, "color": "#1DB954", "color2": "#B3B3B3"},
+    {"id": "link", "type": "link", "x": 288, "y": 5, "w": 20, "h": 20, "color": "#1DB954"},
+    {"id": "art", "type": "artwork", "x": 12, "y": 32, "w": 144, "h": 144, "radius": 6},
+    {"id": "eq", "type": "eq", "x": 168, "y": 40, "w": 18, "h": 14, "color": "#1DB954", "color2": "#535353"},
+    {"id": "state", "type": "text", "x": 192, "y": 37, "w": 116, "h": 20, "font": 1, "color": "#1DB954", "bind": "media.state_label"},
+    {"id": "title", "type": "text", "x": 168, "y": 62, "w": 140, "h": 30, "font": 3, "color": "#FFFFFF", "bind": "media.title", "scroll": true, "placeholder": "Nada tocando"},
+    {"id": "artist", "type": "text", "x": 168, "y": 94, "w": 140, "h": 22, "font": 2, "color": "#B3B3B3", "bind": "media.artist", "scroll": true},
+    {"id": "album", "type": "text", "x": 168, "y": 118, "w": 140, "h": 20, "font": 1, "color": "#7A7A7A", "bind": "media.album", "scroll": true},
+    {"id": "hint", "type": "text", "x": 168, "y": 150, "w": 140, "h": 20, "font": 1, "color": "#535353", "bind": "link.hint", "scroll": true},
+    {"id": "progress", "type": "progress", "x": 12, "y": 186, "w": 296, "h": 12, "color": "#1DB954", "color2": "#3E3E3E", "bind": "media.progress", "max": 1},
+    {"id": "pos", "type": "text", "x": 12, "y": 204, "w": 70, "h": 18, "font": 1, "color": "#B3B3B3", "bind": "media.pos"},
+    {"id": "dur", "type": "text", "x": 238, "y": 204, "w": 70, "h": 18, "font": 1, "color": "#B3B3B3", "bind": "media.dur", "align": "right"}
+  ]
+}

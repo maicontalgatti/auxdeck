@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+pyinstaller>=6.5
+platformio>=6.1
+ziglang>=0.13   # compila o código C++ do firmware no PC para os testes de equivalência

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "screen": "ambient",
+  "bg": "#000000",
+  "widgets": [
+    {"id": "time", "type": "text", "x": 0, "y": 44, "w": 320, "h": 70, "font": 5, "color": "#BDBDBD", "bind": "clock.hm", "align": "center"},
+    {"id": "date", "type": "text", "x": 0, "y": 114, "w": 320, "h": 24, "font": 2, "color": "#5E5E5E", "text": "{date.weekday}, {date.long}", "align": "center"},
+    {"id": "pulse", "type": "pulse", "x": 152, "y": 150, "w": 16, "h": 16, "color": "#1DB954"},
+    {"id": "eq", "type": "eq", "x": 36, "y": 202, "w": 14, "h": 12, "color": "#1DB954", "color2": "#333333"},
+    {"id": "now", "type": "text", "x": 58, "y": 198, "w": 226, "h": 20, "font": 1, "color": "#8A8A8A", "bind": "media.oneline", "scroll": true}
+  ]
+}

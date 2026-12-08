@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "screen": "telemetry",
+  "bg": "#000000",
+  "widgets": [
+    {"id": "shift", "type": "bar", "x": 8, "y": 6, "w": 304, "h": 14, "radius": 4, "color": "#1DB954", "color2": "#1E1E1E", "bind": "tel.rpm_pct", "max": 100, "warn": 92},
+    {"id": "rpm", "type": "text", "x": 8, "y": 34, "w": 100, "h": 30, "font": 4, "color": "#FFFFFF", "bind": "tel.rpm"},
+    {"id": "rpm_l", "type": "text", "x": 8, "y": 64, "w": 100, "h": 16, "font": 1, "color": "#7A7A7A", "text": "RPM"},
+    {"id": "gear", "type": "text", "x": 110, "y": 26, "w": 100, "h": 100, "font": 6, "color": "#FFFFFF", "bind": "tel.gear", "align": "center", "placeholder": "-"},
+    {"id": "speed", "type": "text", "x": 212, "y": 34, "w": 100, "h": 30, "font": 4, "color": "#FFFFFF", "bind": "tel.speed", "align": "right"},
+    {"id": "speed_l", "type": "text", "x": 212, "y": 64, "w": 100, "h": 16, "font": 1, "color": "#7A7A7A", "text": "km/h", "align": "right"},
+    {"id": "pos", "type": "text", "x": 8, "y": 92, "w": 100, "h": 22, "font": 2, "color": "#FFFFFF", "bind": "tel.pos"},
+    {"id": "fuel", "type": "text", "x": 212, "y": 92, "w": 100, "h": 22, "font": 2, "color": "#FFFFFF", "text": "{tel.fuel} L", "align": "right"},
+    {"id": "card", "type": "rect", "x": 8, "y": 132, "w": 304, "h": 62, "radius": 8, "color": "#121212"},
+    {"id": "lap_l", "type": "text", "x": 18, "y": 138, "w": 80, "h": 16, "font": 1, "color": "#7A7A7A", "bg": "#121212", "text": "VOLTA {tel.lap_str}"},
+    {"id": "lap", "type": "text", "x": 18, "y": 156, "w": 130, "h": 30, "font": 3, "color": "#FFFFFF", "bg": "#121212", "bind": "tel.lap_time"},
+    {"id": "best_l", "type": "text", "x": 182, "y": 138, "w": 120, "h": 16, "font": 1, "color": "#7A7A7A", "bg": "#121212", "text": "MELHOR", "align": "right"},
+    {"id": "best", "type": "text", "x": 160, "y": 156, "w": 142, "h": 30, "font": 3, "color": "#1DB954", "bg": "#121212", "bind": "tel.best_lap", "align": "right"},
+    {"id": "delta", "type": "text", "x": 100, "y": 138, "w": 80, "h": 16, "font": 1, "color": "#FFB020", "bg": "#121212", "bind": "tel.delta", "align": "center"},
+    {"id": "temps", "type": "text", "x": 8, "y": 200, "w": 304, "h": 16, "font": 1, "color": "#B3B3B3", "text": "Água {tel.water_temp} °C  ·  Óleo {tel.oil_temp} °C", "align": "center"},
+    {"id": "info", "type": "text", "x": 8, "y": 220, "w": 304, "h": 16, "font": 1, "color": "#535353", "text": "{tel.game} · {tel.car} · {tel.track}", "align": "center", "scroll": true}
+  ]
+}
