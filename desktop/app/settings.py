@@ -1,4 +1,4 @@
-"""Configurações persistentes (JSON em %APPDATA%\\ESP32DesktopCompanion)."""
+"""Configurações persistentes (JSON em %APPDATA%\\AuxDeck)."""
 
 from __future__ import annotations
 

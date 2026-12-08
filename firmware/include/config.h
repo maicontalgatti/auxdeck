@@ -2,7 +2,7 @@
 // e desktop/layout_editor/model.py.
 #pragma once
 
-#define FW_VERSION "0.7.1"
+#define FW_VERSION "0.8.0"
 #define PROTO_VERSION 1
 #define DEVICE_APP_ID "esp32-companion"
 #define BOARD_ID "esp32dev-ili9341-3.2"
@@ -31,7 +31,7 @@
 #define MAX_LAYOUT_BYTES 4096
 
 // Bluetooth
-#define BT_NAME_PREFIX "ESP32-Companion"
+#define BT_NAME_PREFIX "AuxDeck"
 #define PAIRING_WINDOW_MS 120000       // janela para novos pareamentos
 #define PAIRING_CONFIRM_TIMEOUT_MS 30000
 

@@ -72,7 +72,7 @@ class SimValues:
     sync_at: float = field(default_factory=time.monotonic)
     link: str = "bt"                # bt | usb | off
     bonded: int = 1
-    bt_name: str = "ESP32-Companion-1A2B"
+    bt_name: str = "AuxDeck-1A2B"
     clock_valid: bool = True
     clock_offset_s: float = 0.0
     now: float = field(default_factory=time.monotonic)

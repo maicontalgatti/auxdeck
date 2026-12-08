@@ -4,7 +4,7 @@
 # Códigos de saída: 0 ok | 3010 ok, reiniciar | 2 nenhum driver encontrado | 5 bloqueado por política | 1 erro
 param([Parameter(Mandatory)][string]$InstanceId)
 $ErrorActionPreference = 'Stop'
-$log = Join-Path $env:TEMP 'esp32companion-driver.log'
+$log = Join-Path $env:TEMP 'auxdeck-driver.log'
 function Log($m) { Add-Content $log ("{0:s} {1}" -f (Get-Date), $m) }
 Log "início: $InstanceId"
 
@@ -46,7 +46,7 @@ try {
 
     # 2. CP210x: pacote oficial da Silicon Labs
     if ($vidpid -like 'VID_10C4*') {
-        $work = Join-Path $env:TEMP ('esp32companion-cp210x-' + [guid]::NewGuid().ToString('N'))
+        $work = Join-Path $env:TEMP ('auxdeck-cp210x-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory $work | Out-Null
         $zip = Join-Path $work 'cp210x.zip'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

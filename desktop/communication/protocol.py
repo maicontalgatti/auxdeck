@@ -1,4 +1,4 @@
-"""Protocolo serial do ESP32 Desktop Companion (versão 1).
+"""Protocolo serial do AuxDeck (versão 1).
 
 Especificação completa em docs/protocolo.md. Resumo:
 

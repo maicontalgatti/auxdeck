@@ -1,4 +1,4 @@
-"""Logs locais rotativos (%LOCALAPPDATA%\\ESP32DesktopCompanion\\logs) + buffer para a UI."""
+"""Logs locais rotativos (%LOCALAPPDATA%\\AuxDeck\\logs) + buffer para a UI."""
 
 from __future__ import annotations
 

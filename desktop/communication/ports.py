@@ -68,7 +68,7 @@ def bt_device_name(mac: str) -> str | None:
         return None
 
 
-ESP32_BT_PREFIX = "ESP32-Companion"
+ESP32_BT_PREFIX = ("AuxDeck", "ESP32-Companion")  # nome atual e o dos firmwares até a 0.7.x
 
 
 def list_device_ports() -> list[PortInfo]:

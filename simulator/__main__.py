@@ -51,10 +51,10 @@ def gen_art(seed: int) -> Image.Image:
 class Simulator(QWidget):
     def __init__(self, layout_path: str | None):
         super().__init__()
-        self.setWindowTitle("Simulador — ESP32 Desktop Companion (320x240)")
+        self.setWindowTitle("Simulador — AuxDeck (320x240)")
         self.values = SimValues()
         self.layouts = load_default_layouts()
-        user_dir = Path.home() / "AppData" / "Roaming" / "ESP32DesktopCompanion" / "layouts"
+        user_dir = Path.home() / "AppData" / "Roaming" / "AuxDeck" / "layouts"
         for name in SCREENS:
             p = user_dir / f"{name}.json"
             if p.exists():

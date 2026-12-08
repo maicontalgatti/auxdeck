@@ -57,7 +57,7 @@ class MainWindow(QMainWindow):
     def __init__(self, ctl: Controller):
         super().__init__()
         self.ctl = ctl
-        self.setWindowTitle("ESP32 Desktop Companion")
+        self.setWindowTitle("AuxDeck")
         self.icons = {c: make_icon(c) for c in (GREEN, GREY, RED, AMBER)}
         self.setWindowIcon(self.icons[GREEN])
         self._quitting = False
@@ -212,7 +212,7 @@ class MainWindow(QMainWindow):
         bt.addStretch(1)
         f.addRow("Bluetooth", bt)
         help_ = QLabel("Primeiro pareamento: Configurações do Windows > Bluetooth > Adicionar dispositivo > "
-                       "ESP32-Companion-XXXX. Confira o código no display e aperte BOOT no ESP32. "
+                       "AuxDeck-XXXX. Confira o código no display e aperte BOOT no ESP32. "
                        "O Windows cria duas portas COM; o app usa a de saída automaticamente.")
         help_.setWordWrap(True)
         help_.setStyleSheet(f"color:{GREY}")
@@ -459,7 +459,7 @@ class MainWindow(QMainWindow):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda r: self.show_normal()
                                     if r == QSystemTrayIcon.ActivationReason.Trigger else None)
-        self.tray.setToolTip("ESP32 Desktop Companion")
+        self.tray.setToolTip("AuxDeck")
         self.tray.show()
 
     def show_normal(self) -> None:
@@ -491,7 +491,7 @@ class MainWindow(QMainWindow):
         ev.ignore()
         self.hide()
         if self.ctl.settings.first_run:
-            self.tray.showMessage("ESP32 Desktop Companion", "Continuo rodando na bandeja do sistema.")
+            self.tray.showMessage("AuxDeck", "Continuo rodando na bandeja do sistema.")
             self.ctl.settings.first_run = False
             self.ctl.settings.save()
 
@@ -519,7 +519,7 @@ class MainWindow(QMainWindow):
         self.lbl_rtt.setText(f"{rtt} · {st.art_transfers} capas enviadas ({st.art_bytes / 1024:.1f} KB)")
         self.lbl_err.setText(st.last_error or "")
         self.tray.setIcon(self.icons[color])
-        self.tray.setToolTip(f"ESP32 Desktop Companion — {text}")
+        self.tray.setToolTip(f"AuxDeck — {text}")
         self.preview_values.link = {"bluetooth": "bt", "usb": "usb"}.get(st.transport or "", "off") \
             if st.state == "conectado" else "off"
         self._last_status = st

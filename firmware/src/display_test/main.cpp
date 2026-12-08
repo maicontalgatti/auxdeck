@@ -95,7 +95,7 @@ static void benchmark() {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("\n=== display_test (ESP32 Desktop Companion) ===");
+  Serial.println("\n=== display_test (AuxDeck) ===");
   Serial.printf("[pinos] CS=%d DC=%d RST=%d BL=%d MOSI=%d SCK=%d MISO=%d\n", PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST, PIN_TFT_BL,
                 PIN_TFT_MOSI, PIN_TFT_SCLK, PIN_TFT_MISO);
   lcd = new LGFX();

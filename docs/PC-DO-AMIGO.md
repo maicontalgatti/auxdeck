@@ -1,7 +1,7 @@
 # Usar o painel em outro PC (passo a passo)
 
 > **O que você leva:** o painel (ESP32 + tela), um **cabo USB de dados** e **um único arquivo**:
-> **`ESP32DesktopCompanion-<versão>-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
+> **`AuxDeck-<versão>-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
 > Nada de Python, PlatformIO, ZIP para extrair ou administrador. O firmware do painel vai **dentro** do programa.
 
 ```mermaid
@@ -28,7 +28,7 @@ flowchart LR
 
 ## 1. Instalar (um arquivo, sem administrador)
 
-1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-<versão>-Setup.exe` → *Download*.
+1. No GitHub do projeto → **Releases** → `AuxDeck-<versão>-Setup.exe` → *Download*.
    (Sem internet no PC? Baixe em outro computador e leve num pendrive.)
 2. **Dois cliques** no arquivo → confirme com **Sim**. Em ~10 s aparece “Instalado!” e o programa abre na tela
    **Verificar este PC** (passo 2).
@@ -40,7 +40,7 @@ flowchart LR
 
 O instalador:
 
-* coloca o programa em `%LOCALAPPDATA%\Programs\ESP32DesktopCompanion` (só para este usuário);
+* coloca o programa em `%LOCALAPPDATA%\Programs\AuxDeck` (só para este usuário);
 * cria atalhos no **Menu Iniciar** e na **Área de Trabalho**;
 * deixa **iniciar com o Windows** (minimizado perto do relógio) — dá para desligar em *Conexão e modos*;
 * aparece em **Configurações → Aplicativos → Aplicativos instalados** (para desinstalar).
@@ -91,7 +91,7 @@ normalmente instala o driver sozinho em 1–2 minutos depois de plugar — o ite
 | “política da empresa restringe…” | o TI bloqueou instalar dispositivos — o programa **não contorna** isso; use o Bluetooth ou peça ao TI |
 | “Nenhum driver encontrado no Windows Update” | abre a página oficial do fabricante para instalar à mão |
 
-> O log da instalação do driver fica em `%TEMP%\esp32companion-driver.log`.
+> O log da instalação do driver fica em `%TEMP%\auxdeck-driver.log`.
 
 ## 3. Painel novo ou com outro firmware
 
@@ -126,7 +126,7 @@ sequenceDiagram
     participant W as Windows
     participant P as Painel (ESP32)
     Note over P: Já pareado com outro PC?<br/>Segure BOOT 3 s (janela de 2 min)
-    W->>P: Configurações → Bluetooth → Adicionar → "ESP32-Companion-XXXX"
+    W->>P: Configurações → Bluetooth → Adicionar → "AuxDeck-XXXX"
     P-->>W: código de 6 dígitos (aparece nos dois)
     Note over W,P: Os códigos são iguais?
     W->>P: clicar "Conectar" no Windows
@@ -171,8 +171,8 @@ Ao mudar o volume do Windows (teclas, ícone de som), o painel mostra um aviso p
 
 ## Remover
 
-**Configurações → Aplicativos → Aplicativos instalados → ESP32 Desktop Companion → Desinstalar.**
-Configurações e telas ficam em `%APPDATA%\ESP32DesktopCompanion` (apague a pasta para zerar).
+**Configurações → Aplicativos → Aplicativos instalados → AuxDeck → Desinstalar.**
+Configurações e telas ficam em `%APPDATA%\AuxDeck` (apague a pasta para zerar).
 
 ## Problemas rápidos
 

@@ -1,4 +1,4 @@
-// ESP32 Desktop Companion — firmware principal.
+// AuxDeck — firmware principal.
 //
 // Fluxo: PC (Bluetooth SPP ou USB) -> quadros COBS/CRC -> mensagens JSON/binárias
 //        -> DataStore -> Renderer (layout declarativo) -> TFT.
@@ -790,7 +790,7 @@ void setup() {
   bootHeap[0] = ESP.getFreeHeap();
   display::begin();
   bootHeap[1] = ESP.getFreeHeap();
-  drawCentered("ESP32 Desktop Companion", 110, 3, 0x1DB954);
+  drawCentered("AuxDeck", 110, 3, 0x1DB954);
   drawCentered("iniciando...", 140, 1, 0x7A7A7A);
 
   storage::begin();

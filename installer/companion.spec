@@ -1,4 +1,4 @@
-# PyInstaller — ESP32 Desktop Companion (onedir, sem console)
+# PyInstaller — AuxDeck (onedir, sem console)
 # Uso: pyinstaller installer/companion.spec --noconfirm  (a partir da raiz do projeto)
 from pathlib import Path
 
@@ -29,9 +29,9 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="ESP32DesktopCompanion",
+    name="AuxDeck",
     console=False,
     icon=None,
     version=None,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="ESP32DesktopCompanion")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="AuxDeck")

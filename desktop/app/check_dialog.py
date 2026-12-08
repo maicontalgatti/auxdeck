@@ -27,7 +27,7 @@ class CheckDialog(QDialog):
     def __init__(self, win, parent=None):
         super().__init__(parent or win)
         self.win = win
-        self.setWindowTitle("Verificar este PC — ESP32 Desktop Companion")
+        self.setWindowTitle("Verificar este PC — AuxDeck")
         self.resize(640, 560)
         self._sig = _Sig()
         self._sig.probed.connect(self._render)

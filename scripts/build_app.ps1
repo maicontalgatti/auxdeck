@@ -1,4 +1,4 @@
-﻿# Gera o instalador de arquivo único: dist\ESP32DesktopCompanion-<versão>-Setup.exe
+﻿# Gera o instalador de arquivo único: dist\AuxDeck-<versão>-Setup.exe
 #   1. testes  2. firmware (PlatformIO) + imagem única para o app gravar  3. programa (PyInstaller, pasta)
 #   4. payload.zip  5. instalador onefile com o payload dentro
 # Uso (na raiz do projeto): powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1 [-SkipTests]
@@ -29,16 +29,16 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller (programa) falhou" }
 
 $payload = Join-Path $root 'dist\payload.zip'
 if (Test-Path $payload) { Remove-Item $payload }
-Copy-Item installer\uninstall.ps1 dist\ESP32DesktopCompanion -Force
-Compress-Archive -Path dist\ESP32DesktopCompanion\* -DestinationPath $payload -CompressionLevel Optimal
+Copy-Item installer\uninstall.ps1 dist\AuxDeck -Force
+Compress-Archive -Path dist\AuxDeck\* -DestinationPath $payload -CompressionLevel Optimal
 
 New-Item -ItemType Directory -Force build\setup | Out-Null
 $src = [IO.File]::ReadAllText((Join-Path $root 'installer\setup_main.py'))
 [IO.File]::WriteAllText((Join-Path $root 'build\setup\setup_main.py'), $src.Replace('VERSION = "0.0.0"', "VERSION = `"$version`""))
 & $py -m PyInstaller installer\setup.spec --noconfirm --distpath dist --workpath build\pyinstaller-setup
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller (instalador) falhou" }
-$setup = Join-Path $root "dist\ESP32DesktopCompanion-$version-Setup.exe"
+$setup = Join-Path $root "dist\AuxDeck-$version-Setup.exe"
 if (Test-Path $setup) { Remove-Item $setup }
-Move-Item dist\ESP32DesktopCompanion-Setup.exe $setup
+Move-Item dist\AuxDeck-Setup.exe $setup
 Remove-Item $payload
 Write-Host ("Instalador: {0} ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))

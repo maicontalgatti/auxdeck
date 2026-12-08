@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE = "ESP32DesktopCompanion"
+VALUE = "AuxDeck"
 
 
 def command() -> str:

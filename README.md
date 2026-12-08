@@ -1,4 +1,6 @@
-# ESP32 Desktop Companion
+# AuxDeck
+
+**A tela auxiliar do seu PC.**
 
 Painel de mesa com **ESP32 + tela TFT 3,2" (320×240)** que mostra **a música do Spotify em tempo real** (capa,
 título, artista, progresso), um **painel de corrida para jogos** (Assetto Corsa, ACC, Automobilista 2, iRacing),
@@ -69,8 +71,8 @@ Sem Wi-Fi e sem bateria: o painel é alimentado pelo USB (no PC, ou num carregad
 
 ## 3. Instalar e usar (sem Python, sem ferramentas)
 
-1. Baixe **`ESP32DesktopCompanion-<versão>-Setup.exe`** em
-   [**Releases**](https://github.com/maicontalgatti/esp32-desktop-companion/releases/latest).
+1. Baixe **`AuxDeck-<versão>-Setup.exe`** em
+   [**Releases**](https://github.com/maicontalgatti/auxdeck/releases/latest).
 2. **Dois cliques → Sim.** Instala só para o seu usuário, **sem administrador**.
    *SmartScreen avisou?* **Mais informações → Executar assim mesmo** (o executável não é assinado).
 3. Abre sozinha a tela **Verificar este PC**. **Plugue o painel no USB** e acompanhe:
@@ -89,7 +91,7 @@ Desinstalar: **Configurações → Aplicativos → Aplicativos instalados**. Gui
 
 | | USB | Bluetooth Classic (SPP) |
 |---|---|---|
-| Como | cabo de dados direto no PC | Windows → Bluetooth → Adicionar → **ESP32-Companion-XXXX** → códigos iguais → apertar **BOOT** |
+| Como | cabo de dados direto no PC | Windows → Bluetooth → Adicionar → **AuxDeck-XXXX** → códigos iguais → apertar **BOOT** |
 | Driver | CP210x/CH340 (normalmente automático) | nenhum |
 | Capa do álbum | ~0,1 s | ~1–3 s |
 | Grava firmware | sim | não |
@@ -133,8 +135,8 @@ Detalhes: [arquitetura](docs/arquitetura.md) · [protocolo](docs/protocolo.md).
 Requisitos: **Windows 10/11**, **Python 3.12**, Git (o PlatformIO vem pelo `pip`).
 
 ```powershell
-git clone https://github.com/maicontalgatti/esp32-desktop-companion.git
-cd esp32-desktop-companion
+git clone https://github.com/maicontalgatti/auxdeck.git
+cd auxdeck
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt
 
@@ -156,7 +158,7 @@ scripts\firmware.ps1 monitor -Port COM3          # serial
 
 Sem linha de comando: o app grava o firmware embutido em *Conexão e modos → Firmware do painel*.
 
-**Gerar o instalador** (testes + firmware + app → `dist\ESP32DesktopCompanion-<versão>-Setup.exe`):
+**Gerar o instalador** (testes + firmware + app → `dist\AuxDeck-<versão>-Setup.exe`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1

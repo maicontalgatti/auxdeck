@@ -95,7 +95,7 @@ Aba **Editor de telas** do app:
 
   Também há modelos para Spotify (capa grande, com uso do PC, só texto), PC (quadros com alarme, arcos) e
   Relógio (com música, com PC). Arquivos em `assets/presets/` — gerados por `tools/make_presets.py`.
-- **Salvar como modelo…** guarda a tela atual em **Meus modelos** (`%APPDATA%\ESP32DesktopCompanion\presets`);
+- **Salvar como modelo…** guarda a tela atual em **Meus modelos** (`%APPDATA%\AuxDeck\presets`);
   a galeria também importa arquivos `.json` (layout ou modelo).
 - **Desfazer/Refazer** (Ctrl+Z / Ctrl+Y, histórico por tela), **Copiar/Colar** (Ctrl+C / Ctrl+V, inclusive entre
   telas), **Duplicar** (Ctrl+D), **Remover** (Del), **Frente/Trás** (PgUp/PgDown), menu **Alinhar**.

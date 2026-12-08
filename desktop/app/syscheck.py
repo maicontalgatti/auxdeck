@@ -218,4 +218,4 @@ def install_driver(instance_id: str) -> tuple[bool, str]:
             2: (False, "Nenhum driver encontrado no Windows Update para este chip. Use o botão de download do "
                        "fabricante ou o Bluetooth."),
             5: (False, "Bloqueado por política do Windows/empresa — o programa não contorna isso.")}.get(
-        code, (False, f"A instalação falhou (código {code}). Veja %TEMP%\\esp32companion-driver.log."))
+        code, (False, f"A instalação falhou (código {code}). Veja %TEMP%\\auxdeck-driver.log."))

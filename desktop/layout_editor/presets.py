@@ -32,7 +32,7 @@ class Preset:
 
 def user_presets_dir() -> Path:
     base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-    p = base / "ESP32DesktopCompanion" / "presets"
+    p = base / "AuxDeck" / "presets"
     p.mkdir(parents=True, exist_ok=True)
     return p
 

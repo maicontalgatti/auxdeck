@@ -19,7 +19,7 @@ def all_adapters() -> list[Adapter]:
     """Adaptadores ativos neste projeto: só memória compartilhada (somente leitura, sem rede).
 
     O F1 25 (F1Adapter) usa telemetria UDP e exigiria abrir uma porta no PC, o que a
-    especificação do ESP32 Desktop Companion proíbe; fica só em `disabled_adapters()`.
+    especificação do AuxDeck proíbe; fica só em `disabled_adapters()`.
     """
     return [AssettoCorsaAdapter(), ACCAdapter(), AMS2Adapter(), IRacingAdapter()]
 

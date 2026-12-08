@@ -19,7 +19,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="ESP32DesktopCompanion-Setup",
+    name="AuxDeck-Setup",
     console=False,
     upx=False,
     runtime_tmpdir=None,

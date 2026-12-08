@@ -9,7 +9,7 @@ import sys
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(prog="esp32-desktop-companion")
+    ap = argparse.ArgumentParser(prog="auxdeck")
     ap.add_argument("--minimized", action="store_true", help="inicia só na bandeja")
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--check", action="store_true", help="abre a verificação do PC (usado após instalar)")
@@ -23,15 +23,19 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
 
     from desktop.app import logging_setup
+    from desktop.app.paths import migrate_legacy
     from desktop.app.controller import Controller
     from desktop.app.main_window import MainWindow
     from desktop.app.paths import config_dir
     from desktop.app.settings import Settings
 
+    migrated = migrate_legacy()  # pasta/autostart do nome antigo (ESP32DesktopCompanion)
     log_path = logging_setup.setup(args.debug)
+    if migrated:
+        logging.getLogger("app").info("configurações migradas de ESP32DesktopCompanion")
     log = logging.getLogger("app")
     app = QApplication(sys.argv)
-    app.setApplicationName("ESP32 Desktop Companion")
+    app.setApplicationName("AuxDeck")
     app.setQuitOnLastWindowClosed(False)
 
     lock = QLockFile(str(config_dir() / "app.lock"))

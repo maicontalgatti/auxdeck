@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 — 2026-12-08
+
+### Mudou
+- **Novo nome: AuxDeck** (antes “ESP32 Desktop Companion”). Programa, instalador, pastas, atalhos e o nome
+  Bluetooth do painel (`AuxDeck-XXXX`). O repositório passou a se chamar `auxdeck` (o endereço antigo redireciona).
+- Atualizar é rodar o Setup novo: ele remove a instalação com o nome antigo e o app traz configurações, telas e
+  modelos de `%APPDATA%\ESP32DesktopCompanion` (a pasta antiga é mantida). Painéis com firmware antigo
+  (`ESP32-Companion-XXXX`) continuam sendo reconhecidos; pareamentos Bluetooth existentes seguem valendo.
+
 ## 0.7.1 — 2026-12-08
 
 ### Corrigido

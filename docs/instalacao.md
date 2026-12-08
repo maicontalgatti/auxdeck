@@ -2,8 +2,8 @@
 
 ## 1. Aplicativo no Windows (um arquivo, sem administrador)
 
-**Uso normal:** rode `ESP32DesktopCompanion-<versão>-Setup.exe` (Releases) → **Sim**. Instala por usuário em
-`%LOCALAPPDATA%\Programs\ESP32DesktopCompanion`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
+**Uso normal:** rode `AuxDeck-<versão>-Setup.exe` (Releases) → **Sim**. Instala por usuário em
+`%LOCALAPPDATA%\Programs\AuxDeck`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
 o Windows” e registra em *Aplicativos instalados*. Rodar o Setup de uma versão nova atualiza mantendo
 configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Ao terminar, abre o app com
 `--check` (tela *Verificar este PC*, que também abre sozinha no primeiro uso). Passo a passo ilustrado:
@@ -26,8 +26,8 @@ instalador de arquivo único (`installer/setup_main.py`, só biblioteca padrão,
 
 | Arquivo | Local |
 |---|---|
-| Configurações e layouts | `%APPDATA%\ESP32DesktopCompanion\` |
-| Logs (rotativos, 3 × 1 MB) | `%LOCALAPPDATA%\ESP32DesktopCompanion\logs\app.log` |
+| Configurações e layouts | `%APPDATA%\AuxDeck\` |
+| Logs (rotativos, 3 × 1 MB) | `%LOCALAPPDATA%\AuxDeck\logs\app.log` |
 | Iniciar com o Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (opção na aba “Conexão e modos”) |
 
 ## 2. Firmware
@@ -61,10 +61,10 @@ Sem administrador, use o Bluetooth — não precisa de driver. Feche o app antes
 
 ## 3. Pareamento Bluetooth (uma vez)
 
-1. Ligue o ESP32. Sem nenhum pareamento, ele fica visível como **ESP32-Companion-XXXX** e a tela mostra
-   “Pareie no Windows: ESP32-Companion-XXXX”.
+1. Ligue o ESP32. Sem nenhum pareamento, ele fica visível como **AuxDeck-XXXX** e a tela mostra
+   “Pareie no Windows: AuxDeck-XXXX”.
 2. Windows: **Configurações → Bluetooth e dispositivos → Adicionar dispositivo → Bluetooth** → escolha
-   ESP32-Companion-XXXX.
+   AuxDeck-XXXX.
 3. O display mostra um **código de 6 dígitos**. Se for igual ao do Windows: clique em *Conectar* no Windows e
    **aperte BOOT** no ESP32 (segurar BOOT recusa). Sem resposta em 30 s, o pedido é recusado.
 4. O Windows cria duas portas COM (“entrada” e “saída”). O app identifica a de saída e o ESP32 pelo handshake —
