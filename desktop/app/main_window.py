@@ -132,7 +132,7 @@ class MainWindow(QMainWindow):
         self._notice_kind = ""
         f.addRow(self.notice)
         btns = QHBoxLayout()
-        for text, fn in (("Reconectar", self.ctl.reconnect), ("Testar display (padrão de cores)", self.ctl.send_test_pattern),
+        for text, fn in (("Verificar este PC…", self.open_check), ("Reconectar", self.ctl.reconnect), ("Testar display (padrão de cores)", self.ctl.send_test_pattern),
                          ("Demonstração sem Spotify", self.ctl.send_demo), ("Status do ESP32", self.ctl.request_status)):
             b = QPushButton(text)
             b.clicked.connect(fn)
@@ -453,6 +453,7 @@ class MainWindow(QMainWindow):
             self.tray_modes.addAction(a)
             modes.addAction(a)
         menu.addAction("Reconectar", self.ctl.reconnect)
+        menu.addAction("Verificar este PC…", self.open_check)
         menu.addSeparator()
         menu.addAction("Sair", self.quit)
         self.tray.setContextMenu(menu)
@@ -646,6 +647,19 @@ class MainWindow(QMainWindow):
         self.notice_lbl.setText(text)
         self.notice_btn.setText(btn)
         self.notice.setVisible(bool(kind))
+
+    def open_check(self) -> None:
+        """Janela de verificação do PC (uma só instância)."""
+        from .check_dialog import CheckDialog
+
+        self.show_normal()
+        dlg = getattr(self, "_check_dlg", None)
+        if dlg is None:
+            dlg = self._check_dlg = CheckDialog(self)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        dlg.refresh()
 
     def _update_now(self) -> None:
         st = getattr(self, "_last_status", None)

@@ -16,6 +16,7 @@ a = Analysis(
         (str(ROOT / "assets" / "layouts"), "assets/layouts"),
         (str(ROOT / "assets" / "presets"), "assets/presets"),
         (str(ROOT / "assets" / "firmware"), "assets/firmware"),
+        (str(ROOT / "assets" / "scripts"), "assets/scripts"),
     ] + collect_data_files("esptool"),
     hiddenimports=hidden,
     excludes=["tkinter", "matplotlib", "numpy", "pytest", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore",

@@ -102,10 +102,10 @@ def main() -> int:
         if not silent:
             box(f"Não foi possível instalar:\n\n{exc}", MB_OK | MB_ICONERR)
         return 2
-    subprocess.Popen([str(exe)], cwd=str(exe.parent), close_fds=True)
     if not silent:
-        box("Instalado! O programa abriu e fica no ícone perto do relógio.\n\n"
-            "Ligue o painel no USB (cabo de dados, direto no PC). Em poucos segundos o ícone fica verde.")
+        box("Instalado!\n\nAgora o programa abre a tela \"Verificar este PC\": ligue o painel no USB (cabo de "
+            "dados, direto no PC) e acompanhe. Cada item com problema tem o botão que resolve.")
+    subprocess.Popen([str(exe)] + ([] if silent else ["--check"]), cwd=str(exe.parent), close_fds=True)
     return 0
 
 

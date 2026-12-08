@@ -28,6 +28,7 @@ class Settings:
     show_volume: bool = True             # aviso de volume no display ao mudar o volume do Windows             # nvidia-smi pode engasgar o áudio em notebooks híbridos
     start_minimized: bool = False
     first_run: bool = True
+    pc_checked: bool = False             # a verificação do PC já foi mostrada (abre sozinha só no primeiro uso)
 
     @classmethod
     def path(cls):

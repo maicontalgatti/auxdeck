@@ -5,7 +5,8 @@
 **Uso normal:** rode `ESP32DesktopCompanion-<versão>-Setup.exe` (Releases) → **Sim**. Instala por usuário em
 `%LOCALAPPDATA%\Programs\ESP32DesktopCompanion`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
 o Windows” e registra em *Aplicativos instalados*. Rodar o Setup de uma versão nova atualiza mantendo
-configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Passo a passo ilustrado:
+configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Ao terminar, abre o app com
+`--check` (tela *Verificar este PC*, que também abre sozinha no primeiro uso). Passo a passo ilustrado:
 [PC-DO-AMIGO.md](PC-DO-AMIGO.md).
 
 **Pelo código-fonte (desenvolvimento):**
@@ -50,9 +51,13 @@ scripts\firmware.ps1 restore -Port COM5 -File backups\esp32_....bin   # se quise
 ```
 
 **Driver USB:** o painel usa CP2102 (Silicon Labs) ou CH340/CH9102. Com internet, o Windows Update instala o
-driver sozinho ao plugar. Se o chip aparecer sem driver, o programa mostra um aviso com o link oficial (instalar
-exige administrador). Sem administrador, use o Bluetooth — não precisa de driver.
-Feche o app antes de gravar pela linha de comando (ele usa a porta).
+driver sozinho ao plugar. Se o chip aparecer sem driver, *Verificar este PC* mostra **Instalar driver**: com um
+UAC, roda `assets/scripts/install_driver.ps1`, que busca o driver no Windows Update (API do Windows Update
+Agent, filtrando pelo VID/PID) e, só para o CP210x, cai para o pacote oficial da Silicon Labs, instalado com
+`pnputil` apenas se o catálogo `silabser.cat` tiver assinatura Authenticode válida. Política de restrição de
+dispositivos (GPO `DeviceInstall\Restrictions`) é detectada e respeitada: o app avisa e não tenta contornar.
+Sem administrador, use o Bluetooth — não precisa de driver. Feche o app antes de gravar pela linha de comando
+(ele usa a porta).
 
 ## 3. Pareamento Bluetooth (uma vez)
 

@@ -1,17 +1,17 @@
 # Usar o painel em outro PC (passo a passo)
 
 > **O que você leva:** o painel (ESP32 + tela), um **cabo USB de dados** e **um único arquivo**:
-> **`ESP32DesktopCompanion-0.6.0-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
+> **`ESP32DesktopCompanion-0.7.0-Setup.exe`** (aba *Releases* do repositório, ou num pendrive).
 > Nada de Python, PlatformIO, ZIP para extrair ou administrador. O firmware do painel vai **dentro** do programa.
 
 ```mermaid
 flowchart LR
     A["💾 Setup.exe no PC"] --> B["🖱️ 2 cliques<br/>→ Sim"]
-    B --> C["🔌 Plugar o painel<br/>no USB"]
-    C --> D{"Ícone verde<br/>perto do relógio?"}
-    D -- "Sim" --> G["✅ Pronto"]
-    D -- "Aviso de driver<br/>no programa" --> F["Esperar o Windows Update<br/>ou clicar em Baixar driver"] --> G
-    D -- "Painel novo /<br/>outro firmware" --> H["Conexão e modos →<br/>Gravar firmware"] --> G
+    B --> C["🔎 Abre sozinho:<br/>Verificar este PC"]
+    C --> D["🔌 Plugar o painel<br/>no USB"]
+    D --> E{"Todos os itens<br/>com ✔?"}
+    E -- "Sim" --> G["✅ Pronto"]
+    E -- "Item com ✖ ou !" --> F["Clicar no botão do item<br/>(driver, gravar firmware, atualizar…)"] --> E
 ```
 
 ---
@@ -19,8 +19,8 @@ flowchart LR
 ## ✅ Checklist
 
 - [ ] 1. Dois cliques no **Setup.exe** → **Sim**
-- [ ] 2. Plugar o painel no **USB** (cabo de dados, direto no PC)
-- [ ] 3. Ver o ícone **verde** perto do relógio e a música no painel
+- [ ] 2. Na tela **Verificar este PC** (abre sozinha), plugar o painel no **USB** (cabo de dados, direto no PC)
+- [ ] 3. Esperar todos os itens ficarem com **✔** (ou clicar no botão do item que pedir)
 
 É isso. O resto deste guia é para quando algo não sai como esperado.
 
@@ -28,9 +28,10 @@ flowchart LR
 
 ## 1. Instalar (um arquivo, sem administrador)
 
-1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-0.6.0-Setup.exe` → *Download*.
+1. No GitHub do projeto → **Releases** → `ESP32DesktopCompanion-0.7.0-Setup.exe` → *Download*.
    (Repositório privado: baixe logado na sua conta e leve num pendrive.)
-2. **Dois cliques** no arquivo → confirme com **Sim**. Em ~10 s aparece “Instalado!” e o programa abre.
+2. **Dois cliques** no arquivo → confirme com **Sim**. Em ~10 s aparece “Instalado!” e o programa abre na tela
+   **Verificar este PC** (passo 2).
 
 | Se aparecer… | Faça |
 |---|---|
@@ -46,7 +47,7 @@ O instalador:
 
 > **Atualizar** o programa = rodar o Setup.exe da versão nova. Configurações e telas editadas são mantidas.
 
-## 2. Ligar o painel (USB)
+## 2. Ligar o painel e conferir o PC
 
 ```
    PC                                  Painel
@@ -58,24 +59,45 @@ O instalador:
 
 * Use **cabo de dados** (muitos cabos USB-C/micro-USB são só de carga — se nada acontecer, troque o cabo).
 * Ligue **direto no PC** (não em hub/dock).
-* O programa acha o painel sozinho: em ~2 s o ícone fica **verde** e o painel mostra a música.
 
-### O programa avisa “falta o driver USB”
+A tela **Verificar este PC** abre sozinha depois da instalação (depois: aba *Painel* → **Verificar este PC…**,
+ou o menu do ícone perto do relógio). Ela se atualiza a cada poucos segundos:
 
-O painel usa um chip USB-serial (CP2102 ou CH340). Num Windows 10/11 **com internet**, o próprio Windows Update
-instala o driver em 1–2 minutos depois de plugar — o aviso some sozinho. Se não sumir:
+| Item | O que confere | Se não estiver ✔ |
+|---|---|---|
+| Windows | Windows 10 1809 ou mais novo | atualize o Windows |
+| Leitura de música | a sessão de mídia do Windows está acessível | atualize o Windows e reabra o programa |
+| Spotify | instalado (site ou Microsoft Store) | **Abrir Microsoft Store** (o resto funciona sem ele) |
+| **Painel** | plugado, com driver, respondendo, conectado | botão do problema: **Instalar driver** ou **Gravar firmware…** |
+| Firmware do painel | mesma versão do programa | **Atualizar** (mantém telas e pareamentos) |
+| Bluetooth | adaptador presente (opcional) | use o USB |
+| Iniciar com o Windows | ligado | **Ligar** |
 
-1. Clique em **Baixar driver** no aviso (abre a página oficial do fabricante do chip).
-2. CP210x: aba **Downloads** → *CP210x Universal Windows Driver* → extraia → botão direito em **`silabser.inf`** →
-   **Instalar**. CH340: rode o instalador baixado.
-3. Desplugue e plugue o cabo.
+Quando tudo está ✔ aparece **“Tudo pronto neste PC”**.
 
-> Isso precisa de administrador do PC. Sem administrador? Use o **Bluetooth** (passo 4) — não precisa de driver.
+### Driver USB (“Painel — driver USB” com ✖)
+
+O painel usa um chip USB-serial (CP2102 ou CH340). Num Windows 10/11 **com internet**, o Windows Update
+normalmente instala o driver sozinho em 1–2 minutos depois de plugar — o item fica ✔ sem fazer nada. Se não:
+
+1. Clique em **Instalar driver** → o Windows pede **permissão de administrador** (uma vez) → **Sim**.
+2. O programa procura o driver no **Windows Update**; para o CP210x, se não houver lá, baixa o pacote **oficial da
+   Silicon Labs** e só instala se a **assinatura digital** for válida.
+3. Em ~1 min o item fica ✔. Se pedir, desplugue e plugue o cabo (ou reinicie o PC).
+
+| Mensagem | O que significa |
+|---|---|
+| “Cancelado (… administrador …)” | o PC não deu permissão de administrador: peça a quem administra o PC, ou use o Bluetooth |
+| “política da empresa restringe…” | o TI bloqueou instalar dispositivos — o programa **não contorna** isso; use o Bluetooth ou peça ao TI |
+| “Nenhum driver encontrado no Windows Update” | abre a página oficial do fabricante para instalar à mão |
+
+> O log da instalação do driver fica em `%TEMP%\esp32companion-driver.log`.
 
 ## 3. Painel novo ou com outro firmware
 
-Se o painel nunca recebeu este firmware (ESP32 novo, ou com outro projeto gravado), o programa fica em
-“Procurando ESP32…”. Grave pelo próprio programa:
+Se o painel nunca recebeu este firmware (ESP32 novo, ou com outro projeto gravado), a verificação mostra
+“Porta COMx encontrada, mas o painel não respondeu” com o botão **Gravar firmware…** (só depois de ~20 s tentando,
+para não oferecer apagar um painel que só estava demorando). Pelo botão ou pelo caminho manual:
 
 1. **Conexão e modos → Firmware do painel**.
 2. **Porta USB**: escolha a do ESP32 (marcada com ★).
@@ -126,7 +148,7 @@ No programa deixe **Conexão e modos → Transporte: Automático** e **Porta: Au
 
 | Aba | Para quê |
 |---|---|
-| **Painel** | status, música atual, *Testar display*, *Demonstração sem Spotify*, avisos (driver, atualização) |
+| **Painel** | status, música atual, **Verificar este PC**, *Testar display*, *Demonstração sem Spotify*, avisos |
 | **Conexão e modos** | USB/Bluetooth, tela fixa ou automática, iniciar com o Windows, **gravar/atualizar firmware** |
 | **Jogos e volume** | detecção de jogos, **Simular corrida**, aviso de volume |
 | **Editor de telas** | editor no estilo do Studio do ShiftLight: componentes, camadas, regras de cor — ver [layout.md](layout.md) |
@@ -156,7 +178,7 @@ Configurações e telas ficam em `%APPDATA%\ESP32DesktopCompanion` (apague a pas
 
 | Sintoma | Solução |
 |---|---|
-| Ícone laranja “Procurando ESP32…” | cabo de dados / outra porta USB; aviso de driver (passo 2); painel novo (passo 3); ou parear (passo 4) |
+| Ícone laranja “Procurando ESP32…” | abra **Verificar este PC** — ela diz se é cabo, driver, firmware ou pareamento |
 | Tela do painel branca | desligue e ligue o USB do painel |
 | Música não aparece | o Spotify precisa estar **tocando** no PC (app desktop ou da Microsoft Store) |
 | Áudio engasgando com o programa aberto | deixe desligada a opção “GPU NVIDIA” em *Conexão e modos* |

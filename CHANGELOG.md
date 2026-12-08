@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — 2026-12-08
+
+### Novo
+- **Verificar este PC**: abre sozinha depois do Setup (e no primeiro uso; depois em *Painel* ou no menu da
+  bandeja). Confere Windows, leitura de música, Spotify, painel (plugado / driver / respondendo / conectado),
+  versão do firmware, Bluetooth e iniciar com o Windows — atualiza a cada 4 s e cada item com problema tem o
+  botão que resolve.
+- **Instalar driver** pelo app (um UAC): Windows Update; para CP210x, pacote oficial da Silicon Labs só com
+  assinatura válida. Política de empresa que bloqueia dispositivos é detectada e respeitada.
+- “Gravar firmware” só é sugerido depois de ~20 s sem resposta do painel (não oferece apagar um painel que
+  só estava conectando).
+
 ## 0.6.0 — 2026-12-08
 
 ### Novo

@@ -115,7 +115,8 @@ class Controller(QObject):
             kind = next((p.kind for p in ports if p.device == s.port), "usb")
             return [(s.port, kind)]
         cands = [p for p in ports if p.likely_esp32 and (s.transport == "auto" or p.kind == s.transport)]
-        cands.sort(key=lambda p: (p.device != s.last_good_port, p.kind != "bluetooth"))
+        # última porta que funcionou; depois USB (cabo plugado responde na hora; Bluetooth fora de alcance trava ~30 s)
+        cands.sort(key=lambda p: (p.device != s.last_good_port, p.kind != "usb"))
         return [(p.device, p.kind) for p in cands]
 
     def reconnect(self) -> None:

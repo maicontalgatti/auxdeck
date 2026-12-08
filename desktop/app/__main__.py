@@ -1,4 +1,4 @@
-"""Ponto de entrada: python -m desktop.app [--minimized] [--debug]"""
+"""Ponto de entrada: python -m desktop.app [--minimized] [--debug] [--check]"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog="esp32-desktop-companion")
     ap.add_argument("--minimized", action="store_true", help="inicia só na bandeja")
     ap.add_argument("--debug", action="store_true")
+    ap.add_argument("--check", action="store_true", help="abre a verificação do PC (usado após instalar)")
     ap.add_argument("--cwd", help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.cwd:
@@ -43,7 +44,13 @@ def main() -> int:
     win = MainWindow(ctl)
     log.info("iniciando (logs em %s)", log_path)
     ctl.start()
-    if not (args.minimized or settings.start_minimized):
+    if args.check or not settings.pc_checked:
+        settings.pc_checked = True
+        settings.save()
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(300, win.open_check)  # primeiro uso / logo após o Setup: confere o PC
+    elif not (args.minimized or settings.start_minimized):
         win.show()
     code = app.exec()
     ctl.stop()
