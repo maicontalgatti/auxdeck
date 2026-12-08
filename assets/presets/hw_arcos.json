@@ -1,0 +1,86 @@
+{
+ "id": "hw_arcos",
+ "name": "PC — arcos",
+ "description": "CPU e RAM em arcos grandes, rede e bateria embaixo.",
+ "tags": [
+  "pc",
+  "arco"
+ ],
+ "layout": {
+  "v": 1,
+  "screen": "hardware",
+  "bg": "#000000",
+  "widgets": [
+   {
+    "id": "cpu",
+    "type": "gauge",
+    "x": 8,
+    "y": 8,
+    "w": 150,
+    "h": 150,
+    "radius": 12,
+    "color": "#1DB954",
+    "color2": "#262626",
+    "bind": "hw.cpu",
+    "max": 100,
+    "warn": 90,
+    "text": "{hw.cpu}%",
+    "font": 4,
+    "label": "CPU"
+   },
+   {
+    "id": "ram",
+    "type": "gauge",
+    "x": 162,
+    "y": 8,
+    "w": 150,
+    "h": 150,
+    "radius": 12,
+    "color": "#1DB954",
+    "color2": "#262626",
+    "bind": "hw.ram",
+    "max": 100,
+    "warn": 90,
+    "text": "{hw.ram}%",
+    "font": 4,
+    "label": "RAM"
+   },
+   {
+    "id": "net",
+    "type": "text",
+    "x": 8,
+    "y": 168,
+    "w": 304,
+    "h": 20,
+    "font": 1,
+    "color": "#B3B3B3",
+    "text": "Baixando {hw.net_down}  ·  Enviando {hw.net_up}",
+    "align": "center"
+   },
+   {
+    "id": "bat",
+    "type": "text",
+    "x": 8,
+    "y": 192,
+    "w": 304,
+    "h": 20,
+    "font": 1,
+    "color": "#B3B3B3",
+    "text": "Bateria {hw.battery}% · {hw.power}",
+    "align": "center"
+   },
+   {
+    "id": "clock",
+    "type": "text",
+    "x": 8,
+    "y": 214,
+    "w": 304,
+    "h": 22,
+    "font": 2,
+    "color": "#FFFFFF",
+    "bind": "clock.hm",
+    "align": "center"
+   }
+  ]
+ }
+}

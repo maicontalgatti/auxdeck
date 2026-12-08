@@ -1,0 +1,116 @@
+{
+ "id": "spotify_capa_grande",
+ "name": "Spotify — capa grande",
+ "description": "Capa centralizada em destaque com título e artista embaixo.",
+ "tags": [
+  "música"
+ ],
+ "layout": {
+  "v": 1,
+  "screen": "spotify",
+  "bg": "#000000",
+  "widgets": [
+   {
+    "id": "art",
+    "type": "artwork",
+    "x": 84,
+    "y": 6,
+    "w": 152,
+    "h": 152,
+    "radius": 8
+   },
+   {
+    "id": "clock",
+    "type": "text",
+    "x": 8,
+    "y": 6,
+    "w": 70,
+    "h": 20,
+    "font": 2,
+    "color": "#FFFFFF",
+    "bind": "clock.hm"
+   },
+   {
+    "id": "link",
+    "type": "link",
+    "x": 292,
+    "y": 6,
+    "w": 20,
+    "h": 20,
+    "color": "#1DB954"
+   },
+   {
+    "id": "play",
+    "type": "play",
+    "x": 296,
+    "y": 34,
+    "w": 14,
+    "h": 14,
+    "color": "#1DB954",
+    "color2": "#B3B3B3"
+   },
+   {
+    "id": "title",
+    "type": "text",
+    "x": 8,
+    "y": 162,
+    "w": 304,
+    "h": 28,
+    "font": 3,
+    "color": "#FFFFFF",
+    "bind": "media.title",
+    "align": "center",
+    "scroll": true,
+    "placeholder": "Nada tocando"
+   },
+   {
+    "id": "artist",
+    "type": "text",
+    "x": 8,
+    "y": 190,
+    "w": 304,
+    "h": 20,
+    "font": 2,
+    "color": "#B3B3B3",
+    "bind": "media.artist",
+    "align": "center",
+    "scroll": true
+   },
+   {
+    "id": "progress",
+    "type": "progress",
+    "x": 48,
+    "y": 216,
+    "w": 224,
+    "h": 12,
+    "color": "#1DB954",
+    "color2": "#3E3E3E",
+    "bind": "media.progress",
+    "max": 1
+   },
+   {
+    "id": "pos",
+    "type": "text",
+    "x": 4,
+    "y": 214,
+    "w": 42,
+    "h": 16,
+    "font": 1,
+    "color": "#B3B3B3",
+    "bind": "media.pos",
+    "align": "right"
+   },
+   {
+    "id": "dur",
+    "type": "text",
+    "x": 274,
+    "y": 214,
+    "w": 42,
+    "h": 16,
+    "font": 1,
+    "color": "#B3B3B3",
+    "bind": "media.dur"
+   }
+  ]
+ }
+}

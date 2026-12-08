@@ -1,0 +1,57 @@
+{
+ "id": "tel_minimo",
+ "name": "Mínimo — marcha e LEDs",
+ "description": "Só o essencial para não tirar o olho da pista: LEDs de troca, marcha gigante e velocidade.",
+ "tags": [
+  "corrida",
+  "simples"
+ ],
+ "layout": {
+  "v": 1,
+  "screen": "telemetry",
+  "bg": "#000000",
+  "widgets": [
+   {
+    "id": "shift",
+    "type": "shift",
+    "x": 8,
+    "y": 8,
+    "w": 304,
+    "h": 26,
+    "radius": 3,
+    "color": "#E22134",
+    "color2": "#1F1F1F",
+    "bind": "tel.rpm_pct",
+    "max": 100,
+    "low": 60,
+    "warn": 95,
+    "n": 10
+   },
+   {
+    "id": "gear",
+    "type": "text",
+    "x": 40,
+    "y": 46,
+    "w": 240,
+    "h": 130,
+    "font": 6,
+    "color": "#FFFFFF",
+    "bind": "tel.gear",
+    "align": "center",
+    "placeholder": "-"
+   },
+   {
+    "id": "vel",
+    "type": "text",
+    "x": 40,
+    "y": 182,
+    "w": 240,
+    "h": 40,
+    "font": 5,
+    "color": "#FFFFFF",
+    "bind": "tel.speed",
+    "align": "center"
+   }
+  ]
+ }
+}

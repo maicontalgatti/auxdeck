@@ -46,6 +46,10 @@ class Renderer {
   void drawBarLike(const Widget& w, State& st, ValueSource& src, bool force);
   void drawIcon(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force);
   void drawArtwork(const Widget& w, State& st, ValueSource& src, bool force);
+  void drawTile(const Widget& w, State& st, ValueSource& src, bool force);
+  void drawGauge(const Widget& w, State& st, ValueSource& src, bool force);
+  void drawShift(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force);
+  void widgetText(const Widget& w, ValueSource& src, char* out, size_t cap);
 
   const Layout* layout_ = nullptr;
   State states_[MAX_WIDGETS] = {};

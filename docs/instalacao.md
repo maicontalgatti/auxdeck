@@ -2,7 +2,7 @@
 
 ## 1. Aplicativo no Windows (sem administrador)
 
-**Pelo pacote:** extraia `ESP32DesktopCompanion-0.2.0-win64.zip` e rode
+**Pelo pacote:** extraia `ESP32DesktopCompanion-0.3.0-win64.zip` e rode
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1            # adicione -Autostart para iniciar com o Windows

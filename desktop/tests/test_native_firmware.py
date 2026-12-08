@@ -59,7 +59,10 @@ def test_crc32_matches(tool):
 
 
 def test_default_layouts_accepted_by_firmware(tool, tmp_path):
-    for name, lay in load_default_layouts().items():
+    from desktop.layout_editor.presets import builtin_presets
+    every = {**load_default_layouts(), **{p.id: p.layout for p in builtin_presets()}}
+    assert len(every) > 15
+    for name, lay in every.items():
         f = tmp_path / f"{name}.json"
         f.write_text(json.dumps(lay, ensure_ascii=False), encoding="utf-8")
         assert run(tool, "layout", str(f)).startswith("OK"), name
@@ -77,6 +80,13 @@ INVALID = [
     {"v": 1, "screen": "clock", "widgets": [{"type": "rect"}] * 25},
     {"v": 1, "screen": "clock", "widgets": [{"type": "text", "text": "a", "align": "justify"}]},
     {"v": 1, "screen": "clock", "widgets": [{"type": "text", "text": "a", "font": 9}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "gauge", "x": 0, "y": 0, "w": 90, "h": 90}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "x": 0, "y": 0, "w": 90, "h": 9}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "tile", "x": 0, "y": 0, "w": 90, "h": 40}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "bind": "tel.rpm_pct", "n": 30}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "shift", "bind": "tel.rpm_pct", "n": 0}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "tile", "bind": "tel.rpm", "low": "x"}]},
+    {"v": 1, "screen": "clock", "widgets": [{"type": "tile", "bind": "tel.rpm", "label": "L" * 24}]},
 ]
 
 

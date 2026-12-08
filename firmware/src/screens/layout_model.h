@@ -16,6 +16,9 @@ enum WidgetType : uint8_t {
   W_PLAY,
   W_EQ,
   W_PULSE,
+  W_TILE,   // quadro de sensor: rótulo + valor + alarme (estilo painel de injeção)
+  W_GAUGE,  // arco de 270° com texto no centro
+  W_SHIFT,  // luz de troca em LEDs (verde/amarelo/vermelho, pisca no corte)
   W__COUNT
 };
 
@@ -31,14 +34,19 @@ struct Widget {
   bool scroll;
   bool visible;
   bool hasBg;
+  bool hasColor2;
+  bool hasLow;
+  uint8_t n;          // nº de segmentos (shift)
   uint32_t color;     // RGB888
   uint32_t color2;
   uint32_t bg;
   float maxv;
   float warn;
+  float low;          // alarme abaixo deste valor (tile)
   char bind[MAX_KEY_LEN];
   char text[MAX_TEXT_LEN];
   char placeholder[MAX_TEXT_LEN];
+  char label[MAX_KEY_LEN];  // rótulo (tile/gauge)
 };
 
 struct Layout {

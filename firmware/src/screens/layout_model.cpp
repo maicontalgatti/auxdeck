@@ -8,7 +8,7 @@
 
 static const char* const kTypeNames[W__COUNT] = {"text", "artwork", "progress", "bar",
                                                   "rect", "link",    "play",     "eq",
-                                                  "pulse"};
+                                                  "pulse", "tile",    "gauge",    "shift"};
 static const char* const kScreenNames[S__COUNT] = {"spotify", "hardware", "clock", "ambient",
                                                    "telemetry"};
 
@@ -143,11 +143,15 @@ bool parseLayout(const char* json, size_t len, Layout& out, char* err, size_t er
     w.radius = radius;
 
     if (!getColor(o, "color", 0xFFFFFF, &w.color, nullptr, err, errCap, wid)) return false;
-    if (!getColor(o, "color2", 0x1DB954, &w.color2, nullptr, err, errCap, wid)) return false;
+    if (!getColor(o, "color2", 0x1DB954, &w.color2, &w.hasColor2, err, errCap, wid)) return false;
     if (!getColor(o, "bg", out.bg, &w.bg, &w.hasBg, err, errCap, wid)) return false;
     if (!getStr(o, "bind", w.bind, sizeof(w.bind), err, errCap, wid)) return false;
     if (!getStr(o, "text", w.text, sizeof(w.text), err, errCap, wid)) return false;
     if (!getStr(o, "placeholder", w.placeholder, sizeof(w.placeholder), err, errCap, wid)) return false;
+    if (!getStr(o, "label", w.label, sizeof(w.label), err, errCap, wid)) return false;
+    int segs;
+    if (!getInt(o, "n", 1, 24, 10, &segs, err, errCap, wid)) return false;
+    w.n = segs;
     if (!getBool(o, "scroll", false, &w.scroll, err, errCap, wid)) return false;
     if (!getBool(o, "visible", true, &w.visible, err, errCap, wid)) return false;
 
@@ -159,10 +163,15 @@ bool parseLayout(const char* json, size_t len, Layout& out, char* err, size_t er
 
     w.maxv = o["max"] | 100.0f;
     w.warn = o["warn"] | -1.0f;
+    if (!o["low"].isNull() && !o["low"].is<float>()) FAIL("%s: 'low' deve ser número", wid);
+    w.hasLow = o["low"].is<float>();
+    w.low = w.hasLow ? o["low"].as<float>() : 0;
     if (w.maxv <= 0) FAIL("%s: 'max' deve ser > 0", wid);
 
     if ((w.type == W_TEXT) && !w.bind[0] && !w.text[0]) FAIL("%s: texto precisa de 'bind' ou 'text'", wid);
-    if ((w.type == W_PROGRESS || w.type == W_BAR) && !w.bind[0]) FAIL("%s: '%s' precisa de 'bind'", wid, t);
+    if ((w.type == W_PROGRESS || w.type == W_BAR || w.type == W_GAUGE || w.type == W_SHIFT) && !w.bind[0])
+      FAIL("%s: '%s' precisa de 'bind'", wid, t);
+    if (w.type == W_TILE && !w.bind[0] && !w.text[0]) FAIL("%s: quadro precisa de 'bind' ou 'text'", wid);
     out.count++;
   }
   return true;

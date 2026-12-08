@@ -109,6 +109,15 @@ void Renderer::drawWidget(const Widget& w, State& st, uint32_t now, ValueSource&
     case W_ARTWORK:
       drawArtwork(w, st, src, force);
       break;
+    case W_TILE:
+      drawTile(w, st, src, force);
+      break;
+    case W_GAUGE:
+      drawGauge(w, st, src, force);
+      break;
+    case W_SHIFT:
+      drawShift(w, st, now, src, force);
+      break;
     default:
       drawIcon(w, st, now, src, force);
       break;
@@ -339,4 +348,171 @@ void Renderer::drawArtwork(const Widget& w, State& st, ValueSource& src, bool fo
   lcd.fillCircle(cx - u, cy + 2 * u, u + u / 2, c);
   lcd.fillRect(cx + u / 2, cy - 3 * u, u / 2 + 1, 5 * u, c);
   lcd.fillTriangle(cx + u, cy - 3 * u, cx + u, cy - u, cx + 3 * u, cy - 2 * u, c);
+}
+
+// --- elementos de painel de injeção -----------------------------------------------
+static const uint32_t kAlertColor = 0xE22134;
+static const uint32_t kLabelColor = 0x9A9A9A;
+
+// Texto do widget: modelo `text` ("{tel.oil_temp}°") ou valor de `bind`; vazio -> placeholder/"--".
+void Renderer::widgetText(const Widget& w, ValueSource& src, char* out, size_t cap) {
+  if (w.text[0]) {
+    ResolveCtx ctx{&src};
+    expandTemplate(w.text, resolveThunk, &ctx, out, cap);
+  } else {
+    const char* v = w.bind[0] ? src.str(w.bind) : nullptr;
+    strlcpy(out, v && *v ? v : (w.placeholder[0] ? w.placeholder : "--"), cap);
+  }
+}
+
+static bool inAlarm(const Widget& w, ValueSource& src) {
+  float v;
+  if (!w.bind[0] || !src.num(w.bind, &v)) return false;
+  return (w.warn >= 0 && v >= w.warn) || (w.hasLow && v < w.low);
+}
+
+void Renderer::drawTile(const Widget& w, State& st, ValueSource& src, bool force) {
+  char text[MAX_VALUE_LEN + MAX_TEXT_LEN];
+  widgetText(w, src, text, sizeof(text));
+  bool alarm = inAlarm(w, src);
+  uint32_t sig = mix(fnv(text), alarm);
+  if (!force && sig == st.sig) return;
+  st.sig = sig;
+  uint16_t pageBg = c565(layout_->bg), box = c565(w.bg);
+  uint16_t alert = c565(w.hasColor2 ? w.color2 : kAlertColor);
+  uint16_t fg = alarm ? alert : c565(w.color);
+  const lgfx::IFont* f = display::font(w.font);
+  const lgfx::IFont* lf = display::font(1);
+  bool hasLabel = w.label[0] != 0;
+  int valCy = hasLabel ? (w.h + 14) / 2 : w.h / 2;  // valor abaixo do rótulo
+  for (int by = 0; by < w.h; by += display::BAND_H) {
+    int bh = w.h - by < display::BAND_H ? w.h - by : display::BAND_H;
+    LGFX_Sprite* s = display::band(w.w, bh);
+    if (!s) return;
+    s->fillScreen(pageBg);
+    s->fillRoundRect(0, -by, w.w, w.h, w.radius, alarm ? alert : box);
+    if (alarm) s->fillRoundRect(2, 2 - by, w.w - 4, w.h - 4, w.radius > 2 ? w.radius - 2 : 0, box);
+    if (hasLabel) {
+      s->setFont(lf);
+      s->setTextColor(alarm ? alert : c565(kLabelColor), box);
+      s->setTextDatum(top_left);
+      s->drawString(w.label, 8, 5 - by);
+    }
+    s->setFont(f);
+    s->setTextColor(fg, box);
+    if (w.align == A_LEFT) {
+      s->setTextDatum(middle_left);
+      s->drawString(text, 8, valCy - by);
+    } else if (w.align == A_RIGHT) {
+      s->setTextDatum(middle_right);
+      s->drawString(text, w.w - 8, valCy - by);
+    } else {
+      s->setTextDatum(middle_center);
+      s->drawString(text, w.w / 2, valCy - by);
+    }
+    s->pushSprite(&display::lcd(), w.x, w.y + by);
+  }
+}
+
+// Arco de 270° (de 135° a 405°, sentido horário). Só a parte que mudou é redesenhada,
+// direto no display (sem sprite do tamanho do arco): sem flicker e sem RAM extra.
+void Renderer::drawGauge(const Widget& w, State& st, ValueSource& src, bool force) {
+  float v = 0;
+  bool has = src.num(w.bind, &v);
+  float frac = has ? v / w.maxv : 0;
+  if (frac < 0) frac = 0;
+  if (frac > 1) frac = 1;
+  bool warn = has && w.warn >= 0 && v >= w.warn;
+  int ang = (int)lroundf(frac * 270);  // graus preenchidos
+  auto& lcd = display::lcd();
+  int r1 = (w.w < w.h ? w.w : w.h) / 2 - 1;
+  int th = w.radius ? w.radius : (r1 / 6 > 4 ? r1 / 6 : 4);
+  int r0 = r1 - th;
+  int cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+  uint16_t fg = c565(warn ? kWarnColor : w.color), track = c565(w.color2);
+  int last = st.lastOffset;  // ângulo desenhado + 1000*warn
+  bool lastWarn = last >= 1000;
+  int lastAng = last % 1000;
+  if (force || warn != lastWarn) {
+    lcd.fillRect(w.x, w.y, w.w, w.h, c565(w.bg));
+    lcd.fillArc(cx, cy, r0, r1, 135, 405, track);
+    if (ang > 0) lcd.fillArc(cx, cy, r0, r1, 135, 135 + ang, fg);
+    st.textHash = 0;  // força o texto do centro
+  } else if (ang > lastAng) {
+    lcd.fillArc(cx, cy, r0, r1, 135 + lastAng, 135 + ang, fg);
+  } else if (ang < lastAng) {
+    lcd.fillArc(cx, cy, r0, r1, 135 + ang, 135 + lastAng, track);
+  }
+  st.lastOffset = ang + (warn ? 1000 : 0);
+
+  // texto do centro (ex.: marcha / RPM) + rótulo pequeno
+  if (!w.text[0] && !w.label[0]) return;
+  char text[MAX_VALUE_LEN + MAX_TEXT_LEN] = "";
+  if (w.text[0]) widgetText(w, src, text, sizeof(text));
+  uint32_t th2 = mix(fnv(text), warn) | 1;
+  if (th2 == st.textHash) return;
+  st.textHash = th2;
+  int iw = (int)(r0 * 1.3f), ih = (int)(r0 * 1.1f);
+  if (iw > display::BAND_W) iw = display::BAND_W;
+  uint16_t bg = c565(w.bg);
+  for (int by = 0; by < ih; by += display::BAND_H) {
+    int bh = ih - by < display::BAND_H ? ih - by : display::BAND_H;
+    LGFX_Sprite* s = display::band(iw, bh);
+    if (!s) return;
+    s->fillScreen(bg);
+    if (text[0]) {
+      s->setFont(display::font(w.font));
+      s->setTextColor(warn ? c565(kWarnColor) : c565(0xFFFFFF), bg);
+      s->setTextDatum(middle_center);
+      s->drawString(text, iw / 2, ih / 2 - by - (w.label[0] ? 6 : 0));
+    }
+    if (w.label[0]) {
+      s->setFont(display::font(1));
+      s->setTextColor(c565(kLabelColor), bg);
+      s->setTextDatum(bottom_center);
+      s->drawString(w.label, iw / 2, ih - 2 - by);
+    }
+    s->pushSprite(&lcd, cx - iw / 2, cy - ih / 2 + by);
+  }
+}
+
+// LEDs: acendem de `low` (padrão 60% de max) até `warn` (padrão 95%); a partir de `warn`
+// todos piscam na cor `color` (~8 Hz). Zonas: 50% verde, 30% amarelo, 20% vermelho.
+void Renderer::drawShift(const Widget& w, State& st, uint32_t now, ValueSource& src, bool force) {
+  float v = 0;
+  bool has = src.num(w.bind, &v);
+  float start = w.hasLow ? w.low : w.maxv * 0.6f;
+  float end = w.warn >= 0 ? w.warn : w.maxv * 0.95f;
+  int n = w.n ? w.n : 10;
+  int lit = 0;
+  bool flash = has && v >= end;
+  if (has && !flash && v >= start) {
+    float step = n > 1 ? (end - start) / n : (end - start);
+    lit = 1 + (int)((v - start) / (step > 0 ? step : 1));
+    if (lit > n) lit = n;
+  }
+  bool on = flash && ((now / 60) % 2 == 0);
+  uint32_t sig = flash ? (on ? 0xF1 : 0xF0) : (uint32_t)lit;
+  if (!force && sig == st.sig) return;
+  st.sig = sig;
+  const int gap = 3;
+  int sw = (w.w - gap * (n - 1)) / n;
+  if (sw < 2) sw = 2;
+  uint16_t off = c565(w.color2), bg = c565(w.bg);
+  for (int by = 0; by < w.h; by += display::BAND_H) {
+    int bh = w.h - by < display::BAND_H ? w.h - by : display::BAND_H;
+    LGFX_Sprite* s = display::band(w.w, bh);
+    if (!s) return;
+    s->fillScreen(bg);
+    for (int i = 0; i < n; i++) {
+      uint16_t c = off;
+      if (flash) {
+        c = on ? c565(w.color) : off;
+      } else if (i < lit) {
+        c = i < n * 5 / 10 ? c565(0x22C55E) : (i < n * 8 / 10 ? c565(0xFACC15) : c565(kAlertColor));
+      }
+      s->fillRoundRect(i * (sw + gap), -by, sw, w.h, w.radius, c);
+    }
+    s->pushSprite(&display::lcd(), w.x, w.y + by);
+  }
 }

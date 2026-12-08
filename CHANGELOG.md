@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 — 2026-12-08
+
+### Novo
+- **Editor de telas** reforçado: galeria de **modelos prontos** com miniaturas, **Meus modelos** (salvar,
+  importar, apagar), desfazer/refazer por tela, copiar/colar entre telas, duplicar, frente/trás, menu de
+  alinhamento, ímã nas bordas/centros com guias + grade, seletor de dados com descrição e busca, propriedades
+  por tipo, prévia com dados reais / de exemplo / corrida simulada, aviso de “não salvo”.
+- **Elementos de painel de injeção** (firmware + editor): `tile` (quadro de sensor com alarme alto/baixo),
+  `gauge` (arco de 270° com texto central), `shift` (LEDs de troca verde→amarelo→vermelho que piscam no corte).
+- **13 modelos**: 6 de corrida no estilo dos painéis de injeção programável (clássico, arco de RPM, arrancada,
+  endurance, pneus, mínimo) + Spotify, PC e Relógio. Nomes genéricos, sem marcas.
+- Catálogo de chaves com ~100 dados descritos (motor, carro, corrida, pneus/freios, PC, música, relógio).
+
+### Validado no ESP32 real (USB)
+- Os 4 modelos de corrida mais pesados rodando com telemetria simulada a 15 Hz, alarmes e corte: heap mínimo
+  32 KB, 0 erros de CRC. Redesenho completo do arco leva até ~40 ms (só ao trocar de tela/entrar em alerta).
+
 ## 0.2.0 — 2026-12-08
 
 Validado no ESP32 real por USB (display, Spotify, painel de corrida, volume). Bluetooth ainda sem pareamento real.

@@ -464,7 +464,7 @@ class MainWindow(QMainWindow):
             for x in (self.lbl_artist, self.lbl_album, self.lbl_pos, self.lbl_src):
                 x.setText("")
             self.art.clear()
-            self.editor.canvas.artwork = None
+            self.editor.set_artwork(None)
             return
         self.lbl_title.setText(state.title or "(sem título)")
         self.lbl_artist.setText(state.artist or "")
@@ -474,10 +474,10 @@ class MainWindow(QMainWindow):
         if art:
             img = Image.open(io.BytesIO(art.jpeg))
             self.art.setPixmap(pil_to_qpixmap(img).scaled(144, 144))
-            self.editor.canvas.artwork = img
+            self.editor.set_artwork(img)
         else:
             self.art.clear()
-            self.editor.canvas.artwork = None
+            self.editor.set_artwork(None)
         self._refresh_position()
 
     def _refresh_position(self) -> None:

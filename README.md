@@ -16,6 +16,12 @@ do Windows, além de telas de hardware, relógio e ambiente.
 
 *(prévias geradas pelo simulador com a mesma especificação de layout e as mesmas fontes do firmware)*
 
+**Editor de telas com 13 modelos prontos**: painéis de corrida no estilo de injeção programável (quadros de
+sensor com alarme, LEDs de troca, arco de RPM), Spotify, PC e relógio, mais *Meus modelos*, desfazer/refazer,
+copiar/colar, ímã e alinhamento — veja [docs/layout.md](docs/layout.md#editor-de-telas-e-modelos-prontos).
+
+![Modelos prontos](docs/img/presets.png)
+
 ## Como funciona
 
 ```

@@ -1,0 +1,117 @@
+{
+ "id": "spotify_texto",
+ "name": "Spotify — só texto",
+ "description": "Sem capa: título grande, ideal para ler de longe.",
+ "tags": [
+  "música",
+  "simples"
+ ],
+ "layout": {
+  "v": 1,
+  "screen": "spotify",
+  "bg": "#000000",
+  "widgets": [
+   {
+    "id": "clock",
+    "type": "text",
+    "x": 12,
+    "y": 8,
+    "w": 80,
+    "h": 22,
+    "font": 3,
+    "color": "#FFFFFF",
+    "bind": "clock.hm"
+   },
+   {
+    "id": "link",
+    "type": "link",
+    "x": 288,
+    "y": 8,
+    "w": 20,
+    "h": 20,
+    "color": "#1DB954"
+   },
+   {
+    "id": "eq",
+    "type": "eq",
+    "x": 12,
+    "y": 60,
+    "w": 22,
+    "h": 18,
+    "color": "#1DB954",
+    "color2": "#535353"
+   },
+   {
+    "id": "state",
+    "type": "text",
+    "x": 42,
+    "y": 60,
+    "w": 200,
+    "h": 20,
+    "font": 1,
+    "color": "#1DB954",
+    "bind": "media.state_label"
+   },
+   {
+    "id": "title",
+    "type": "text",
+    "x": 12,
+    "y": 86,
+    "w": 296,
+    "h": 40,
+    "font": 4,
+    "color": "#FFFFFF",
+    "bind": "media.title",
+    "scroll": true,
+    "placeholder": "Nada tocando"
+   },
+   {
+    "id": "artist",
+    "type": "text",
+    "x": 12,
+    "y": 130,
+    "w": 296,
+    "h": 30,
+    "font": 3,
+    "color": "#B3B3B3",
+    "bind": "media.artist",
+    "scroll": true
+   },
+   {
+    "id": "progress",
+    "type": "progress",
+    "x": 12,
+    "y": 190,
+    "w": 296,
+    "h": 12,
+    "color": "#1DB954",
+    "color2": "#3E3E3E",
+    "bind": "media.progress",
+    "max": 1
+   },
+   {
+    "id": "pos",
+    "type": "text",
+    "x": 12,
+    "y": 208,
+    "w": 70,
+    "h": 18,
+    "font": 1,
+    "color": "#B3B3B3",
+    "bind": "media.pos"
+   },
+   {
+    "id": "dur",
+    "type": "text",
+    "x": 238,
+    "y": 208,
+    "w": 70,
+    "h": 18,
+    "font": 1,
+    "color": "#B3B3B3",
+    "bind": "media.remaining",
+    "align": "right"
+   }
+  ]
+ }
+}

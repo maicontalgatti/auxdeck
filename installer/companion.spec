@@ -14,6 +14,7 @@ a = Analysis(
     datas=[
         (str(ROOT / "assets" / "fonts"), "assets/fonts"),
         (str(ROOT / "assets" / "layouts"), "assets/layouts"),
+        (str(ROOT / "assets" / "presets"), "assets/presets"),
     ],
     hiddenimports=hidden,
     excludes=["tkinter", "matplotlib", "numpy", "pytest", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore",

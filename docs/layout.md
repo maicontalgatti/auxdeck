@@ -37,6 +37,9 @@ A mesma especificação é usada pelo firmware (`layout_model.cpp`), pelo editor
 | `play` | ▶ tocando / ❚❚ pausado | `color, color2` |
 | `eq` | equalizador animado (para quando pausado) | `color, color2` |
 | `pulse` | ponto “respirando” (modo Ambiente) | `color` |
+| `tile` | **quadro de sensor** estilo painel de injeção: rótulo pequeno em cima, valor grande; **fica vermelho** (borda + valor) quando `valor ≥ warn` ou `valor < low` | `bind` e/ou `text`, `label` (≤23 bytes), `font`, `align`, `color` (valor), `color2` (cor do alarme, padrão vermelho), `bg` (fundo do quadro), `warn`, `low`, `radius` |
+| `gauge` | **arco de 270°** (RPM, CPU…) com texto no centro (ex.: marcha) e rótulo; acima de `warn` o arco fica laranja | `bind`, `max`, `warn`, `color`, `color2` (trilho), `radius` (espessura), `text`, `font`, `label` |
+| `shift` | **luz de troca em LEDs**: acendem de `low` (padrão 60 % de `max`) até `warn` (padrão 95 %) em verde → amarelo → vermelho (50/30/20 %); a partir de `warn` todos **piscam** (~8 Hz) na cor `color` | `bind` (ex.: `tel.rpm_pct`), `max`, `low`, `warn`, `n` (1–24 segmentos), `color`, `color2` (LED apagado), `radius` |
 
 Campos comuns: `id` (≤15 bytes), `x, y, w, h` (dentro de 320×240), `visible` (padrão `true`), `bg`
 (padrão = fundo da tela). Elementos são desenhados na ordem da lista.
@@ -49,6 +52,9 @@ Campos comuns: `id` (≤15 bytes), `x, y, w, h` (dentro de 320×240), `visible` 
 | `scroll` | texto maior que a caixa rola suavemente (pausa de 1,8 s, ~32 px/s); sem `scroll`, é cortado com `...` |
 | `text` | até 63 bytes; `{chave}` ausente vira `--` (nada é inventado) |
 | `bind` | até 23 bytes |
+| `label` | até 23 bytes (só `tile`/`gauge`) |
+| `warn` / `low` | números; `low` só em `tile` (alarme abaixo) e `shift` (início dos LEDs) |
+| `n` | 1–24 (só `shift`, padrão 10) |
 
 Limites: 24 elementos, 4096 bytes por layout.
 
@@ -62,10 +68,45 @@ Limites: 24 elementos, 4096 bytes por layout.
 | `clock.hm`, `clock.hms`, `date.dm`, `date.full`, `date.weekday`, `date.wd_short`, `date.long` | relógio do ESP32 sincronizado pelo PC |
 | `link.state` (`bt/usb/off`), `link.name`, `link.status`, `link.hint`, `bt.name` | estado da conexão |
 | `hw.*` | tudo o que o PC enviar em `{"type":"hw"}` (`cpu, cpu_temp, ram, ram_used, ram_total, gpu, gpu_temp, disk, disk_free, net_down, net_up, battery, power`) |
-| `tel.*` | tudo o que vier em `{"type":"telemetry"}` (expansão futura) |
+| `audio.volume`, `audio.muted` | volume do Windows |
+| `tel.*` | telemetria dos jogos: `rpm, rpm_pct, gear, speed, water_temp, oil_temp, oil_press_kpa, turbo_bar, throttle_pct, brake_pct, fuel, fuel_l, fuel_laps_left, fuel_per_lap_l, pos, lap_str, lap_time, last_lap, best_lap, delta, flag_label, tyre_temp_{fl,fr,rl,rr}_c, tyre_press_…_kpa, …` — lista completa com descrição no seletor **…** do editor |
 
 Novas fontes de dados não exigem firmware novo: basta o PC enviar novas chaves em `hw`/`telemetry` e o layout
 referenciá-las.
+
+## Editor de telas e modelos prontos
+
+Aba **Editor de telas** do app:
+
+- **🎨 Modelos prontos…**: galeria com miniaturas. Os modelos de corrida seguem o estilo dos painéis de injeção
+  programável (grade de sensores com alarme, LEDs de troca, marcha grande, arco de RPM):
+
+  | Modelo | Para quê |
+  |---|---|
+  | Injeção — clássico | LEDs no topo, marcha grande no centro, RPM/velocidade/água/óleo/pressão de óleo/turbo/combustível |
+  | Injeção — arco de RPM | arco com a marcha no centro, sensores nas laterais, tempos e LEDs embaixo |
+  | Arrancada | velocidade gigante, marcha, turbo, pressão de óleo, água, acelerador |
+  | Endurance | combustível, voltas de combustível, consumo/volta, volta atual, última, melhor, delta |
+  | Pneus | temperatura (alarme frio/quente) e pressão dos 4 pneus em volta do carro |
+  | Mínimo | só LEDs, marcha e velocidade |
+
+  ![Modelos prontos](img/presets.png)
+
+  Também há modelos para Spotify (capa grande, com uso do PC, só texto), PC (quadros com alarme, arcos) e
+  Relógio (com música, com PC). Arquivos em `assets/presets/` — gerados por `tools/make_presets.py`.
+- **Salvar como modelo…** guarda a tela atual em **Meus modelos** (`%APPDATA%\ESP32DesktopCompanion\presets`);
+  a galeria também importa arquivos `.json` (layout ou modelo).
+- **Desfazer/Refazer** (Ctrl+Z / Ctrl+Y, histórico por tela), **Copiar/Colar** (Ctrl+C / Ctrl+V, inclusive entre
+  telas), **Duplicar** (Ctrl+D), **Remover** (Del), **Frente/Trás** (PgUp/PgDown), menu **Alinhar**.
+- **Ímã**: ao arrastar, encaixa nas bordas e centros dos outros elementos e da tela (linha rosa); senão na
+  **grade** (2/4/8/16 px). Segure **Alt** para mover livre.
+- **Dado (bind)**: botão **…** abre a lista de todas as chaves por grupo, com descrição, busca e o valor atual;
+  **+{…}** insere uma chave no texto.
+- Propriedades mostram só o que o tipo usa, com nomes específicos (ex.: “Cor do alarme”, “Pisca a partir de”).
+- **Prévia**: dados reais do PC, dados de exemplo ou **corrida simulada** (padrão na tela Telemetria sem jogo).
+
+Os tipos `tile`, `gauge` e `shift` exigem firmware **0.3.0** ou mais novo; um firmware antigo recusa o layout
+(mensagem em vermelho no editor) e mantém o anterior.
 
 ## Desempenho e memória
 

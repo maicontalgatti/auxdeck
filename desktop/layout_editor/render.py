@@ -20,6 +20,8 @@ from .model import SCREEN_H, SCREEN_W, assets_dir
 SCROLL_GAP = 48
 SCROLL_PAUSE_MS = 1800
 SCROLL_PX_PER_MS = 0.032
+ALERT_COLOR = "#E22134"
+LABEL_COLOR = "#9A9A9A"
 WARN_COLOR = "#F59B23"
 OFF_COLOR = "#535353"
 
@@ -214,6 +216,12 @@ class PreviewRenderer:
                 draw.rounded_rectangle(self._box(w), w.get("radius", 0), fill=_rgb(w.get("color")))
             elif t == "artwork":
                 self._artwork(img, draw, w, artwork)
+            elif t == "tile":
+                self._tile(img, w, values, layout)
+            elif t == "gauge":
+                self._gauge(img, draw, w, values, layout)
+            elif t == "shift":
+                self._shift(draw, w, values, now, layout)
             else:
                 self._icon(draw, w, values, now, layout)
         return img
@@ -290,6 +298,100 @@ class PreviewRenderer:
             fill = round(frac * ww)
             if fill > 0:
                 draw.rounded_rectangle((x, y, x + fill - 1, y + hh - 1), rad, fill=fg)
+
+    # --- elementos de painel de injeção (espelham renderer.cpp) ---------------------
+    @staticmethod
+    def _wtext(w, values) -> str:
+        if w.get("text"):
+            return expand_template(w["text"], values)
+        v = values.str(w.get("bind", "")) if w.get("bind") else None
+        return v if v else (w.get("placeholder") or "--")
+
+    @staticmethod
+    def _alarm(w, values) -> bool:
+        v = values.num(w.get("bind", "")) if w.get("bind") else None
+        if v is None:
+            return False
+        warn, low = w.get("warn", -1), w.get("low")
+        return (warn >= 0 and v >= warn) or (low is not None and v < low)
+
+    def _tile(self, img, w, values, layout):
+        text = self._wtext(w, values)
+        alarm = self._alarm(w, values)
+        page = _rgb(layout.get("bg"), "#000000")
+        box = _rgb(w.get("bg") or layout.get("bg"), "#000000")
+        alert = _rgb(w.get("color2"), ALERT_COLOR) if w.get("color2") else _rgb(ALERT_COLOR)
+        fg = alert if alarm else _rgb(w.get("color"))
+        ww, hh, r = w["w"], w["h"], w.get("radius", 0)
+        tile = Image.new("RGB", (ww, hh), page)
+        d = ImageDraw.Draw(tile)
+        d.rounded_rectangle((0, 0, ww - 1, hh - 1), r, fill=alert if alarm else box)
+        if alarm:
+            d.rounded_rectangle((2, 2, ww - 3, hh - 3), max(0, r - 2), fill=box)
+        label = w.get("label")
+        if label:
+            d.text((8, 5), label, font=font(1), fill=alert if alarm else _rgb(LABEL_COLOR), anchor="lt")
+        cy = (hh + 14) // 2 if label else hh // 2
+        f = font(w.get("font", 2))
+        align = w.get("align", "left")
+        if align == "left":
+            d.text((8, cy), text, font=f, fill=fg, anchor="lm")
+        elif align == "right":
+            d.text((ww - 8, cy), text, font=f, fill=fg, anchor="rm")
+        else:
+            d.text((ww // 2, cy), text, font=f, fill=fg, anchor="mm")
+        img.paste(tile, (w["x"], w["y"]))
+
+    def _gauge(self, img, draw, w, values, layout):
+        v = values.num(w.get("bind", ""))
+        has = v is not None
+        frac = max(0.0, min(1.0, v / w.get("max", 100))) if has else 0.0
+        warn = has and w.get("warn", -1) >= 0 and v >= w["warn"]
+        ang = round(frac * 270)
+        x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
+        bg = _rgb(w.get("bg") or layout.get("bg"), "#000000")
+        draw.rectangle((x, y, x + ww - 1, y + hh - 1), fill=bg)
+        r1 = min(ww, hh) // 2 - 1
+        th = w.get("radius") or max(4, r1 // 6)
+        cx, cy = x + ww // 2, y + hh // 2
+        bbox = (cx - r1, cy - r1, cx + r1, cy + r1)
+        draw.arc(bbox, 135, 405, fill=_rgb(w.get("color2"), "#1DB954"), width=th)
+        if ang > 0:
+            draw.arc(bbox, 135, 135 + ang, fill=_rgb(WARN_COLOR if warn else w.get("color")), width=th)
+        if w.get("text") or w.get("label"):
+            r0 = r1 - th
+            ih = int(r0 * 1.1)
+            if w.get("text"):
+                draw.text((cx, cy - (6 if w.get("label") else 0)), self._wtext(w, values), font=font(w.get("font", 2)),
+                          fill=_rgb(WARN_COLOR if warn else "#FFFFFF"), anchor="mm")
+            if w.get("label"):
+                draw.text((cx, cy - ih // 2 + ih - 2), w["label"], font=font(1), fill=_rgb(LABEL_COLOR), anchor="mb")
+
+    def _shift(self, draw, w, values, now, layout):
+        v = values.num(w.get("bind", ""))
+        mx = w.get("max", 100)
+        start = w["low"] if w.get("low") is not None else mx * 0.6
+        end = w["warn"] if w.get("warn", -1) >= 0 else mx * 0.95
+        n = w.get("n", 10)
+        flash = v is not None and v >= end
+        lit = 0
+        if v is not None and not flash and v >= start:
+            step = (end - start) / n if n > 1 else (end - start)
+            lit = min(n, 1 + int((v - start) / (step if step > 0 else 1)))
+        on = flash and int(now * 1000 / 60) % 2 == 0
+        x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
+        draw.rectangle((x, y, x + ww - 1, y + hh - 1), fill=_rgb(w.get("bg") or layout.get("bg"), "#000000"))
+        gap = 3
+        sw = max(2, (ww - gap * (n - 1)) // n)
+        off = _rgb(w.get("color2"), "#1DB954")
+        for i in range(n):
+            c = off
+            if flash:
+                c = _rgb(w.get("color")) if on else off
+            elif i < lit:
+                c = _rgb("#22C55E") if i < n * 5 // 10 else (_rgb("#FACC15") if i < n * 8 // 10 else _rgb(ALERT_COLOR))
+            sx = x + i * (sw + gap)
+            draw.rounded_rectangle((sx, y, sx + sw - 1, y + hh - 1), w.get("radius", 0), fill=c)
 
     def _artwork(self, img, draw, w, artwork):
         x, y, ww, hh = w["x"], w["y"], w["w"], w["h"]
