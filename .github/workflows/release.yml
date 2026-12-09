@@ -1,0 +1,74 @@
+# Gera o instalador e publica a release no GitHub ao enviar uma tag de versão.
+#   1. Atualize FW_VERSION em firmware/include/config.h e a seção "## X.Y.Z" do CHANGELOG.md
+#   2. git tag vX.Y.Z && git push origin vX.Y.Z
+# A release recebe dist\AuxDeck-X.Y.Z-Setup.exe e as notas da seção do CHANGELOG.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existente a (re)publicar, ex.: v0.9.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Ambiente
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --upgrade pip
+          .venv\Scripts\pip.exe install -r requirements-dev.txt
+
+      - name: Confere versão
+        shell: pwsh
+        run: |
+          $v = ([regex]'#define\s+FW_VERSION\s+"([^"]+)"').Match((Get-Content firmware\include\config.h -Raw)).Groups[1].Value
+          if ("v$v" -ne $env:TAG) { throw "Tag $env:TAG não bate com FW_VERSION $v (firmware/include/config.h)" }
+          "VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build (testes + firmware + instalador)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1
+
+      - name: Notas do CHANGELOG
+        shell: pwsh
+        run: |
+          .venv\Scripts\python.exe -c "import re,sys,pathlib; t=pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8'); m=re.search(r'^## '+re.escape(sys.argv[1])+r'\b.*?\n(.*?)(?=^## |\Z)', t, re.S|re.M); pathlib.Path('notes.md').write_text((m.group(1).strip() if m else 'Veja o CHANGELOG.md.')+'\n', encoding='utf-8')" $env:VERSION
+
+      - name: Publica release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = "dist\AuxDeck-$env:VERSION-Setup.exe"
+          gh release view $env:TAG 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $exe --clobber
+          } else {
+            gh release create $env:TAG $exe --title "$env:TAG" --notes-file notes.md --latest
+          }
