@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ctypes as C
 import math
+import re
 
 from desktop.games.model import Frame
 
@@ -225,8 +226,11 @@ def parse_lmu(info: ScoringInfo, veh: VehScoring | None, tel: Telem, active_vehi
     f.set("fuel_l", tel.mFuel)
     if tel.mFuelCapacity > 0:
         f.set("fuel_capacity_l", tel.mFuelCapacity)
-    f.set("water_temp_c", tel.mEngineWaterTemp)
-    f.set("oil_temp_c", tel.mEngineOilTemp)
+    # 0,0 exato = motor ainda não simulado (menu/monitor, captura real 2026-12-09): indisponível, não 0 °C
+    if tel.mEngineWaterTemp != 0:
+        f.set("water_temp_c", tel.mEngineWaterTemp)
+    if tel.mEngineOilTemp != 0:
+        f.set("oil_temp_c", tel.mEngineOilTemp)
     f.set("tc_level", tel.mTC)
     f.set("abs_level", tel.mABS)
     f.set("engine_map", tel.mMotorMap)
@@ -235,7 +239,8 @@ def parse_lmu(info: ScoringInfo, veh: VehScoring | None, tel: Telem, active_vehi
     f.set("pit_limiter", 1 if tel.mSpeedLimiterActive else 0)
     if 0 < tel.mRearBrakeBias < 1:
         f.set("brake_bias_pct", (1 - tel.mRearBrakeBias) * 100)  # dianteiro, como nos jogos
-    f.set("delta_ms", tel.mDeltaBest * 1000)
+    if veh is None or veh.mBestLapTime > 0:  # sem volta válida o jogo dá 0: o painel mostraria "+0.000"
+        f.set("delta_ms", tel.mDeltaBest * 1000)
     if tel.mElapsedTime >= tel.mLapStartET:
         f.set("lap_time_ms", (tel.mElapsedTime - tel.mLapStartET) * 1000)
     sector = tel.mCurrentSector & 0x7FFFFFFF  # o bit de sinal indica pit lane
@@ -280,7 +285,8 @@ def parse_lmu(info: ScoringInfo, veh: VehScoring | None, tel: Telem, active_vehi
     else:
         f.set("lap", tel.mLapNumber + 1)
     f.set("flag", flag)
-    f.strings["car_name"] = bstr(tel.mVehicleName)
+    # o LMU acrescenta a especificação ao nome ("Aston Martin THOR Team 2026 #007:LM"): só o nome
+    f.strings["car_name"] = re.sub(r":[A-Za-z0-9]+$", "", bstr(tel.mVehicleName))
     f.strings["track_name"] = bstr(tel.mTrackName) or bstr(info.mTrackName)
     f.strings["game_name"] = "Le Mans Ultimate"
     return f

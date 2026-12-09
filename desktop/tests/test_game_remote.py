@@ -30,6 +30,9 @@ def test_live_capture_writes_a_diagnostics_zip(server, tmp_path):
     manifest, frames, raw = diagnostics.load_zip(out)
     assert manifest["recorded_adapters"] == ["lmu", "ets2"] and manifest["samples"] >= 2
     assert all(f.get("values") and not f.get("error") for f in frames)
+    # o que o PC do jogo entendeu vai junto (nomes que dependem da pasta do jogo lá)
+    ets = next(f for f in frames if f["adapter"] == "ets2")
+    assert ets["remote"]["strings"]["car_name"] == "Scania S" and ets["remote"]["display"]["gear"] == "7"
     blob = b"".join(b for regions in raw.values() for b in regions.values())
     assert b"Fulano" not in blob and b"ABC1D23" not in blob      # mesma anonimização do diagnóstico
     for r in diagnostics.replay_zip(out):

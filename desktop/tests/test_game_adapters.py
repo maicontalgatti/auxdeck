@@ -126,6 +126,19 @@ def test_lmu_paused_keeps_game_alive(game_running):
     assert held is not None and held.values["rpm"] == 7200
 
 
+def test_lmu_menu_and_no_best_lap_from_real_capture(game_running):
+    o = _lmu_buffer()
+    pv = o.scoring.vehScoringInfo[1]
+    pv.mBestLapTime = -1.0                                  # ainda sem volta válida
+    t = o.telemetry.telemInfo[2]
+    t.mDeltaBest, t.mEngineWaterTemp, t.mEngineOilTemp = 0.0, 0.0, 0.0   # motor ainda não simulado
+    t.mVehicleName = b"Aston Martin THOR Team 2026 #007:LM"
+    f = _lmu_adapter(o).read()
+    assert "delta_ms" not in f.values and "delta" not in frame_to_values(f)
+    assert "water_temp_c" not in f.values and "oil_temp_c" not in f.values
+    assert f.strings["car_name"] == "Aston Martin THOR Team 2026 #007"
+
+
 def test_lmu_without_player_scoring_falls_back_to_player_index(game_running):
     o = _lmu_buffer()
     o.scoring.vehScoringInfo[1].mIsPlayer = False
@@ -290,6 +303,15 @@ def test_ac_parse_and_pause_hold(game_running):
     assert a.read() is None                     # pausado: packetId parado
     a._held_t -= 1.0
     assert a.read() is not None                 # ...mas o jogo não "fecha" no painel
+
+
+def test_ac_physics_never_ran_is_no_data(game_running):
+    ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()   # tudo zerado: menu inicial
+    a = kunos.AssettoCorsaAdapter()
+    a._ph = FakeShm(bytes(ph) + bytes(4096 - C.sizeof(ph)), C.sizeof(ph))
+    a._gr = FakeShm(bytes(gr) + bytes(4096 - C.sizeof(gr)), C.sizeof(gr))
+    a._st = FakeShm(bytes(st) + bytes(4096 - C.sizeof(st)), 2048)
+    assert a.read() is None                     # e não um carro parado de ré
 
 
 def test_ac_brakes_at_air_temperature_are_unavailable():

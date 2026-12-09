@@ -120,6 +120,44 @@ def test_ac_real_recording(monkeypatch):
     assert now[0]["strings"]["car_name"] == "tgn_x_prvvy_toyota_supra_gr"
 
 
+def _replay(name, monkeypatch):
+    from desktop.games.adapters import kunos
+    monkeypatch.setattr(kunos, "_ac_dir", lambda: None)
+    kunos.ac_ui_name.cache_clear()
+    try:
+        return [(r["i"], r["now"]) for r in diagnostics.replay_zip(DATA / name)]
+    finally:
+        kunos.ac_ui_name.cache_clear()
+
+
+def test_lmu_live_capture(monkeypatch):
+    """LMU ao vivo pela rede (2026-12-09): Aston Martin em Monza, do menu à volta de formação."""
+    rows = _replay("remoto-20261209-lmu-monza.zip", monkeypatch)
+    menu = [n for i, n in rows if n["values"]["session_state"] == 1]
+    track = [n for i, n in rows if n["values"]["session_state"] == 2]
+    assert menu and track
+    first = dict(rows)[0]["values"]                                    # menu, motor nunca ligado: 0,0 °C
+    assert "water_temp_c" not in first and "oil_temp_c" not in first
+    assert dict(rows)[26]["values"]["water_temp_c"] == pytest.approx(55.3, abs=0.1)   # desligado, mas quente
+    assert all("delta_ms" not in n["values"] for _i, n in rows)        # ainda sem volta válida
+    assert max(n["values"]["speed_kmh"] for n in track) > 200
+    assert max(n["values"]["brake_temp_fl_c"] for n in track) > 300
+    assert {n["strings"]["car_name"] for _i, n in rows} == {"Aston Martin THOR Team 2026 #007"}
+
+
+def test_ac_live_captures(monkeypatch):
+    """AC ao vivo (2026-12-09): mod 400Z e BMW M3 E92 original em Interlagos; nenhum dos dois simula freio."""
+    mod = _replay("remoto-20261209-ac-mod-interlagos.zip", monkeypatch)
+    assert sum(1 for _i, n in mod if n["values"] is None) == 9  # memória zerada no menu: sem dados, não "R"
+    live = [n for _i, n in mod if n["values"]]
+    assert all(n["display"]["gear"] != "R" or n["values"]["speed_kmh"] < 30 for n in live)
+    assert live[-1]["display"]["last_lap"] == "2:08.427" and live[-1]["display"]["best_lap"] == "2:08.427"
+    bmw = [n for _i, n in _replay("remoto-20261209-ac-bmw-interlagos.zip", monkeypatch) if n["values"]]
+    assert bmw and all("brake_temp_fl_c" not in n["values"] for n in bmw + live)   # = temperatura do ar
+    assert max(n["values"]["speed_kmh"] for n in bmw) > 150
+    assert bmw[0]["strings"]["car_name"] == "bmw_m3_e92"   # sem a pasta do jogo neste PC: nome da pasta
+
+
 def test_log_paths_are_anonymized():
     line = r"gravado: C:\Users\Fulano\Desktop\x.zip; D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2"
     out = diagnostics.anonymize_log(line)

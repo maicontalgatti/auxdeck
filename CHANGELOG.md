@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.3 — 2026-12-09
+
+Primeira sessão de testes ao vivo pela rede (LMU e Assetto Corsa com o jogo rodando em outro PC).
+
+### Corrigido
+- **Assetto Corsa**: no menu inicial e carregando, a memória do jogo fica toda zerada e o painel mostrava marcha
+  "R", 0 km/h e 0 L; agora é tratado como sem dados.
+- **Le Mans Ultimate**: delta "+0.000" sem volta válida (agora fica `--`); água e óleo a 0 °C com o motor ainda não
+  simulado (indisponível); o nome do carro vinha com o sufixo da especificação (`#007:LM` → `#007`).
+
+### Novo
+- Telemetria pela rede: o PC do jogo manda também os nomes e textos que ELE entendeu (carro e pista do AC vêm
+  da pasta do jogo de lá); o cliente avisa quando diferem dos daqui.
+- **Le Mans Ultimate validado com o jogo** (Aston Martin THOR em Monza: 253 km/h, freios até 446 °C, pneus,
+  combustível, pit limiter, TC/ABS). Confirmado no AC que carros originais também podem não simular a
+  temperatura do freio (BMW M3 E92: 21 °C = ar); o campo fica indisponível. Trechos das gravações viraram testes.
+
 ## 0.9.2 — 2026-12-09
 
 ### Novo

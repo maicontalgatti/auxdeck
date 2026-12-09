@@ -42,7 +42,7 @@ appids 244210, 1066890, 2399420, 227300, 270880) por `desktop/games/installed.py
 |---|---|---|
 | Assetto Corsa | ✅ | ✅ 2026-12-09, app 0.9.1: Porsche GT3 RS e Toyota Supra de mod na Shuto Revival. Gravação em `desktop/tests/data/games/`. Mods sem freio simulado publicam a temperatura do ar nos freios: o AuxDeck trata como indisponível. Nomes de carro/pista vêm de `ui_car.json`/`ui_track.json` da pasta do jogo |
 | Automobilista 2 | ✅ | ⏳ pendente |
-| Le Mans Ultimate | ✅ (layout = referência) | ⏳ pendente |
+| Le Mans Ultimate | ✅ (layout = referência) | ✅ 2026-12-09, app 0.9.2, ao vivo pela rede: Aston Martin THOR em Monza, do menu à volta de formação (fase 3: sessão parada em 60:00 e volta 1 são do jogo). Sem volta válida o delta fica indisponível; água/óleo 0,0 °C = motor não simulado |
 | Euro Truck Simulator 2 | ✅ | ✅ 2026-12-09, app 0.9.0, plugin revisão 12 (telemetria do jogo 1.18): Iveco Stralis em Paris, câmbio automático, pausado e andando. Gravação em `desktop/tests/data/games/` |
 
 Notas do ETS2 com o jogo real: o plugin só cria a memória depois que o jogo termina de carregar (até lá o app

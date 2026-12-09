@@ -115,8 +115,15 @@ class ShareServer:
                     samples.append({"adapter": a.info.id, "error": f"snapshot: {exc}"})
                     continue
                 if regions:
-                    samples.append({"adapter": a.info.id,
-                                    "regions": {k: base64.b64encode(v).decode("ascii") for k, v in regions.items()}})
+                    sample = {"adapter": a.info.id,
+                              "regions": {k: base64.b64encode(v).decode("ascii") for k, v in regions.items()}}
+                    # o que ESTE PC (o do jogo) entende: nomes que dependem da pasta do jogo, por exemplo
+                    try:
+                        rec = diagnostics._frame_record(diagnostics.replay_one(a.info.id, regions))
+                        sample["remote"] = {"strings": rec["strings"], "display": rec["display"]}
+                    except Exception as exc:
+                        sample["remote"] = {"error": f"{type(exc).__name__}: {exc}"}
+                    samples.append(sample)
         return {"t": time.time(), "samples": samples}
 
     def _handler_class(self):
@@ -222,8 +229,14 @@ def capture(client: Client, seconds: float | None, fps: float, out: Path | None,
                         rec.update(diagnostics._frame_record(diagnostics.replay_one(s["adapter"], s["regions"])))
                     except Exception as exc:
                         rec["error"] = f"parse: {type(exc).__name__}: {exc}"
+                if s.get("remote"):
+                    rec["remote"] = s["remote"]
                 frames.append(rec)
-                emit(diagnostics.describe(s["adapter"], i, rec) + (f" ERRO {rec['error']}" if "error" in rec else ""))
+                line = diagnostics.describe(s["adapter"], i, rec) + (f" ERRO {rec['error']}" if "error" in rec else "")
+                remote_strings = (s.get("remote") or {}).get("strings")
+                if remote_strings and remote_strings != rec.get("strings"):
+                    line += f"  [no PC do jogo: {remote_strings}]"
+                emit(line)
             if not snap["samples"]:
                 emit(f"#{i:03d} nenhum jogo aberto no PC remoto")
             i += 1

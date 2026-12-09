@@ -297,6 +297,10 @@ class _KunosAdapter(Adapter):
         if ph is None:
             return None
         packet = int.from_bytes(ph[:4], "little", signed=True)
+        if packet == 0:
+            # memória criada mas a física nunca rodou (menu inicial / carregando): tudo zerado, inclusive a
+            # marcha 0 = "R" (captura real 2026-12-09) — sem dados, e não um carro parado de ré
+            return None
         if packet == self._last_packet:
             return self._hold()  # pausado: a física para de contar pacotes
         now = time.monotonic()
