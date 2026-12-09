@@ -60,3 +60,17 @@ def test_layout_uses_hw():
     assert layout_uses_hw(sp)
     sp["widgets"][-1]["visible"] = False
     assert not layout_uses_hw(sp)
+
+
+def test_sim_values_set_telemetry_replaces_tel_keys():
+    """Prévia "Ao vivo" do editor: recebe a telemetria inteira e não guarda campo velho."""
+    from desktop.layout_editor.render import SimValues
+
+    v = SimValues()
+    v.set_prefixed("hw.", {"cpu": 10})
+    v.set_telemetry({"water_temp": 74, "oil_temp": 91, "gear": "3"})
+    assert v.store["tel.water_temp"] == "74" and v.store["tel.oil_temp"] == "91"
+    v.set_telemetry({"gear": "4"})
+    assert "tel.water_temp" not in v.store and v.store["tel.gear"] == "4"
+    v.set_telemetry(None)
+    assert not any(k.startswith("tel.") for k in v.store) and v.store["hw.cpu"] == "10"

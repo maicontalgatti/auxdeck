@@ -97,6 +97,7 @@ class MainWindow(QMainWindow):
         ctl.media_changed.connect(self._on_media)
         ctl.device_event.connect(self._on_device_event)
         ctl.hw_sample.connect(self._on_hw)
+        ctl.telemetry_sample.connect(self._on_telemetry_sample)
         ctl.mode_changed.connect(self._on_mode)
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._refresh_position)
@@ -772,6 +773,10 @@ class MainWindow(QMainWindow):
         txt = ("▶ " if st.playing else "❚❚ ") + (fmt_time(pos) if pos is not None else "--:--")
         txt += " / " + (fmt_time(dur) if dur else "--:--")
         self.lbl_pos.setText(txt)
+
+    def _on_telemetry_sample(self, values: dict | None) -> None:
+        """Telemetria do jogo para a prévia "Ao vivo" do editor (antes só chegava ao ESP32)."""
+        self.preview_values.set_telemetry(values)
 
     def _on_hw(self, msg: dict) -> None:
         self.preview_values.set_prefixed("hw.", msg)

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.1 — 2026-12-09
+
+### Corrigido
+- **Editor de telas → "Ao vivo"**: a prévia não recebia a telemetria do jogo (só hardware e música), então
+  água, óleo e os demais campos de corrida não apareciam. Agora a prévia recebe todos os campos do jogo, mesmo
+  os que o layout salvo ainda não usa, e limpa tudo quando o jogo fecha.
+- **Automobilista 2**: pressão dos pneus aparecia ~7× maior (~1230 kPa). O jogo já envia em kPa; não é mais
+  convertida como se fosse psi.
+
+### Novo
+- **Assetto Corsa**: embreagem, força G longitudinal e balanço de freio (conferidos com captura real).
+  Temperatura de água/óleo e pressão de óleo continuam indisponíveis: o AC não publica esses dados.
+- Diagnóstico do AC/ACC grava a página inteira da memória compartilhada (antes, só a parte que o programa lê).
+
 ## 0.9.0 — 2026-12-09
 
 ### Novo

@@ -209,6 +209,21 @@ def test_ams2_flags_fuel_and_sequence(game_running):
     assert a2.read() is None
 
 
+def test_ams2_engine_and_tyre_pressure_units(game_running):
+    """Valores de uma captura real (Stock Car, Interlagos): mAirPressure já vem em kPa."""
+    s = _pc2()
+    s.mAirPressure[:] = [178.4, 179.8, 177.7, 178.5]
+    s.mWaterTempCelsius, s.mOilTempCelsius, s.mOilPressureKPa = 74.0, 91.1, 314.6
+    a = ams2.AMS2Adapter()
+    a._shm = FakeShm(bytes(s))
+    v = a.read().values
+    assert v["tyre_press_fl_kpa"] == pytest.approx(178.4, abs=0.01)
+    assert v["water_temp_c"] == 74 and v["oil_temp_c"] == pytest.approx(91.1)
+    assert v["oil_press_kpa"] == pytest.approx(314.6, abs=0.01)
+    out = frame_to_values(ams2.parse_ams2(bytes(s)))
+    assert out["water_temp"] == 74 and out["oil_temp"] == 91
+
+
 # --- Assetto Corsa ---------------------------------------------------------------------------
 def test_ac_parse_and_pause_hold(game_running):
     ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
@@ -229,9 +244,21 @@ def test_ac_parse_and_pause_hold(game_running):
     assert v["position"] == 3 and v["lap"] == 2 and v["best_lap_ms"] == 95000 and v["rpm_max"] == 8000
     assert v["tyre_press_fl_kpa"] == pytest.approx(27.5 * 6.894757, rel=1e-4)
     assert f.strings["car_name"] == "ks_porsche"
+    assert "water_temp_c" not in v and "oil_temp_c" not in v  # o AC não publica
     assert a.read() is None                     # pausado: packetId parado
     a._held_t -= 1.0
     assert a.read() is not None                 # ...mas o jogo não "fecha" no painel
+
+
+def test_ac_clutch_g_and_brake_bias_from_real_capture():
+    ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
+    ph.clutch, ph.brakeBias = 1.0, 0.7
+    ph.accG[:] = [0.06, -0.02, 0.74]
+    v = kunos.parse_ac(bytes(ph), bytes(gr), bytes(st)).values
+    assert v["clutch_pct"] == 0 and v["brake_bias_pct"] == pytest.approx(70)
+    assert v["g_lon"] == pytest.approx(0.74, abs=1e-6)
+    ph.clutch = 0.0
+    assert kunos.parse_ac(bytes(ph), bytes(gr), bytes(st)).values["clutch_pct"] == 100
 
 
 # --- serviço: jogo aberto sem dados ----------------------------------------------------------

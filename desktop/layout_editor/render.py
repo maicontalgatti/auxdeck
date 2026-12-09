@@ -110,6 +110,13 @@ class SimValues:
             else:
                 self.store[key] = str(v)
 
+    def set_telemetry(self, values: dict | None) -> None:
+        """Substitui todos os `tel.*` (campos que somem no jogo não ficam com valor velho)."""
+        for k in [k for k in self.store if k.startswith("tel.")]:
+            del self.store[k]
+        if values:
+            self.set_prefixed("tel.", values)
+
     def media_pos(self) -> int | None:
         if not self.media_has:
             return None

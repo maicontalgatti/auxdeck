@@ -42,6 +42,7 @@ class Controller(QObject):
     media_changed = Signal(object, object)   # MediaState | None, PreparedArtwork | None
     device_event = Signal(dict)
     hw_sample = Signal(dict)
+    telemetry_sample = Signal(object)        # valores tel.* completos (sem filtro) | None — prévia do editor
     mode_changed = Signal(str, bool)         # modo, auto
     game_changed = Signal(object)            # nome do jogo | None
     game_hint = Signal(object)               # jogo aberto sem dados: o que ajustar | None
@@ -154,6 +155,9 @@ class Controller(QObject):
 
     # -- jogos e volume (threads próprias) --------------------------------------
     def _on_telemetry(self, values: dict | None) -> None:
+        # A prévia "Ao vivo" do editor recebe TODOS os campos: o layout em edição pode usar
+        # campos que o layout salvo (o que define o que vai para o ESP32) ainda não usa.
+        self.telemetry_sample.emit(dict(values) if values is not None else None)
         if values is None:
             self.link.set_state("telemetry", {"type": "telemetry_clear"}, on_reconnect={})
             return

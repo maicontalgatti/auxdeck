@@ -2,7 +2,7 @@
 // e desktop/layout_editor/model.py.
 #pragma once
 
-#define FW_VERSION "0.9.0"
+#define FW_VERSION "0.9.1"
 #define PROTO_VERSION 1
 #define DEVICE_APP_ID "esp32-companion"
 #define BOARD_ID "esp32dev-ili9341-3.2"

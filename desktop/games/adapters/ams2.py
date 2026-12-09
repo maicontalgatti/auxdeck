@@ -68,7 +68,6 @@ CAR_SPEED_LIMITER, CAR_ABS = 1 << 3, 1 << 4
 FLAG_MAP = {0: 0, 1: 1, 2: 3, 3: 4, 4: 4, 5: 5, 6: 2, 7: 2, 8: 6, 9: 8, 10: 6, 11: 7}
 SESSION_MAP = {1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 5}
 PIT_IN = {1, 2, 3, 4, 5}
-PSI_TO_KPA = 6.894757
 
 
 def parse_ams2(mem: bytes) -> Frame | None:
@@ -106,7 +105,8 @@ def parse_ams2(mem: bytes) -> Frame | None:
         f.set(f"tyre_temp_{pos}_c", s.mTyreTemp[i])
         f.set(f"tyre_wear_{pos}_pct", s.mTyreWear[i] * 100)
         f.set(f"brake_temp_{pos}_c", s.mBrakeTempCelsius[i])
-        f.set(f"tyre_press_{pos}_kpa", s.mAirPressure[i] * PSI_TO_KPA)
+        # mAirPressure já vem em kPa (captura real AMS2 2026-12-09: ~178 kPa no Stock Car)
+        f.set(f"tyre_press_{pos}_kpa", s.mAirPressure[i])
     if s.mLapsInEvent > 0:
         f.set("laps_total", s.mLapsInEvent)
     if s.mBestLapTime > 0:

@@ -170,6 +170,15 @@ def parse_ac(phys: bytes, graph: bytes, static: bytes) -> Frame:
     f.set("drs_active", 1 if ph.drsEnabled else 0)
     f.set("air_temp_c", ph.airTemp)
     f.set("track_temp_c", ph.roadTemp)
+    # Conferidos com captura real (diagnóstico 2026-12-09, nohesi_porsche_gt3rs):
+    # clutch = 1.0 com pedal solto, cai a ~0 nas trocas -> % pressionado = (1 - clutch).
+    f.set("clutch_pct", (1.0 - ph.clutch) * 100)
+    # accG[2] positivo ao acelerar em reta (~0.7-1.0 G de 0 a 100 km/h).
+    f.set("g_lon", ph.accG[2])
+    if 0.0 < ph.brakeBias < 1.0:  # fração no eixo dianteiro (0.70 no carro capturado)
+        f.set("brake_bias_pct", ph.brakeBias * 100)
+    # NÃO disponíveis no AC original: temperatura de água/óleo e pressão de óleo não
+    # existem na memória compartilhada da Kunos (só a do ACC tem waterTemp).
     f.strings["game_name"] = "Assetto Corsa"
     return f
 
@@ -243,7 +252,10 @@ class _KunosAdapter(Adapter):
     def snapshot(self) -> dict[str, bytes] | None:
         if not (self._ph.open() and self._gr.open() and self._st.open()):
             return None
-        regions = {"physics": self._ph.read(), "graphics": self._gr.read(), "static": self._st.read()}
+        # Página inteira (não só a nossa struct): mostra campos de versões mais novas do jogo.
+        regions = {"physics": self._ph.read(0, getattr(self._ph, "mapped_size", 0)) or self._ph.read(),
+                   "graphics": self._gr.read(0, getattr(self._gr, "mapped_size", 0)) or self._gr.read(),
+                   "static": self._st.read()}
         if any(v is None for v in regions.values()):
             return None
         st = bytearray(regions["static"])  # nome/sobrenome/apelido do piloto fora do arquivo
@@ -271,7 +283,7 @@ class AssettoCorsaAdapter(_KunosAdapter):
     info = AdapterInfo(
         id="ac", name="Assetto Corsa", method="shared_memory", platforms=("windows",), status="implementado",
         rate_hz="física a cada passo (~333 Hz); lido a 60 Hz", setup="Nenhuma: a memória compartilhada é sempre ativa.",
-        notes="Estruturas de fonte comunitária; desgaste de pneus, embreagem e ângulo de volante não mapeados (escala/sentido não confirmados).",
+        notes="Estruturas conferidas com captura real. O AC não publica temperatura de água/óleo nem pressão de óleo. Desgaste de pneus, G lateral e ângulo de volante não mapeados (escala/sentido não confirmados).",
         process_names=("acs.exe", "acs_x86.exe"))
     parser = staticmethod(parse_ac)
     physics_size = C.sizeof(ACPhysics)
