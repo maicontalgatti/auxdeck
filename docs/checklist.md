@@ -46,6 +46,7 @@ Legenda: ✅ feito e validado · 🖥️ feito, validado só em software · ⏳ 
 
 ## Fase 7 — Jogos e volume (0.2.0)
 - ✅ Adaptadores AC/ACC/AMS2/iRacing portados do dash-jogos (memória compartilhada, só leitura); F1 desativado (UDP)
+- ✅ Le Mans Ultimate (memória nativa) e ETS2/ATS (plugin SCS instalado pelo Verificar este PC); validação com os jogos reais pendente (docs/jogos.md)
 - ✅ Painel de corrida e aviso de volume validados no ESP32 real com o simulador de corrida
 - ⏳ Validar com cada jogo real (adaptadores testados só com dados sintéticos)
 

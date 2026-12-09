@@ -158,8 +158,23 @@ No programa deixe **Conexão e modos → Transporte: Automático** e **Porta: Au
 
 ![Painel de corrida](img/screens/telemetry.png)
 
-Abra **Assetto Corsa, ACC, Automobilista 2 ou iRacing**: o painel troca sozinho para o painel de corrida e volta
+Abra **Assetto Corsa, ACC, Automobilista 2, Le Mans Ultimate, iRacing ou Euro Truck Simulator 2**: o painel troca sozinho para o painel de corrida e volta
 para a música quando o jogo fecha. Sem jogo? **Jogos e volume → Simular corrida**.
+
+Antes da primeira vez, em **Painel → Verificar este PC** aparecem os jogos instalados e o que falta em cada um:
+
+| Jogo | Fazer uma vez |
+|---|---|
+| Assetto Corsa / ACC | nada |
+| Automobilista 2 | no jogo: *Opções → Sistema → Memória compartilhada* = **Project CARS 2** |
+| Le Mans Ultimate | no jogo: *Configurações → Jogabilidade → Enable Plugins* = **ON** |
+| Euro Truck Simulator 2 | com o jogo **fechado**, clique em **Instalar plugin**. Na próxima abertura o jogo avisa do “SDK”: clique **OK** |
+
+**Não funcionou em algum jogo?** Com o jogo aberto e o carro andando, vá em **Jogos e volume → Gravar
+diagnóstico do jogo (15 s)** e continue pilotando (acelere, freie, troque marcha). Sai um arquivo
+`AuxDeck-diagnostico-jogo-….zip` na Área de Trabalho: mande para quem te passou o painel, junto com o que viu
+de errado (ex.: “marcha mostra 3 em 2ª”). Um arquivo por jogo. O arquivo não leva seu nome, Steam ID nem
+placa do caminhão.
 
 > F1 25 não é suportado por escolha: exigiria abrir uma porta de rede no PC.
 

@@ -44,6 +44,7 @@ class Controller(QObject):
     hw_sample = Signal(dict)
     mode_changed = Signal(str, bool)         # modo, auto
     game_changed = Signal(object)            # nome do jogo | None
+    game_hint = Signal(object)               # jogo aberto sem dados: o que ajustar | None
     volume_changed = Signal(int, bool)
 
     def __init__(self, settings: Settings):
@@ -61,7 +62,7 @@ class Controller(QObject):
         self._panel_visible = False
         self.layouts = self._load_layouts()
         self._update_art_size()
-        self.games = GameService(self._on_telemetry, self._on_game)
+        self.games = GameService(self._on_telemetry, self._on_game, on_hint=self.game_hint.emit)
         self.game: str | None = None
         self._tel_keys = layout_tel_keys(self.layouts.get("telemetry"))
         self.volume = VolumeWatcher(self._on_volume)

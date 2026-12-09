@@ -14,7 +14,7 @@ from desktop.games.model import Frame
 
 from .base import Adapter, AdapterInfo
 from .procs import any_running
-from .winshm import SharedMemoryReader, bstr
+from .winshm import BufferReader, SharedMemoryReader, bstr
 
 F, I, U, B = C.c_float, C.c_int32, C.c_uint32, C.c_bool
 PARTICIPANTS = 64
@@ -64,7 +64,8 @@ class PCars2(C.Structure):
 GAME_INGAME_PLAYING, GAME_INGAME_PAUSED = 2, 3
 CAR_SPEED_LIMITER, CAR_ABS = 1 << 3, 1 << 4
 # eFlagColour -> enum de bandeira do protocolo
-FLAG_MAP = {0: 0, 1: 1, 2: 3, 3: 4, 4: 4, 5: 5, 6: 2, 7: 2, 8: 6, 9: 6, 10: 6, 11: 7}
+# 8 = preta e branca (advertência) -> preta; 9 = preta com círculo laranja (falha mecânica) -> laranja
+FLAG_MAP = {0: 0, 1: 1, 2: 3, 3: 4, 4: 4, 5: 5, 6: 2, 7: 2, 8: 6, 9: 8, 10: 6, 11: 7}
 SESSION_MAP = {1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 5}
 PIT_IN = {1, 2, 3, 4, 5}
 PSI_TO_KPA = 6.894757
@@ -149,14 +150,45 @@ class AMS2Adapter(Adapter):
     def read(self) -> Frame | None:
         if not self._shm.open():
             return None
-        mem = self._shm.read()
-        seq = int.from_bytes(mem[PCars2.mSequenceNumber.offset:PCars2.mSequenceNumber.offset + 4], "little")
-        if seq == self._last_seq:
+        off = PCars2.mSequenceNumber.offset
+        for _ in range(3):  # número ímpar = o jogo está escrevendo; tenta de novo
+            mem = self._shm.read()
+            if mem is None:
+                return None
+            seq = int.from_bytes(mem[off:off + 4], "little")
+            if seq == self._last_seq:
+                return self._hold()
+            # a cópia só vale se a sequência não mudou durante a leitura
+            if seq & 1 == 0 and self._shm.read(off, 4) == mem[off:off + 4]:
+                frame = parse_ams2(mem)
+                if frame is not None:
+                    self._last_seq = seq
+                    return self._fresh(frame)
+        return None
+
+    def snapshot(self) -> dict[str, bytes] | None:
+        if not self._shm.open():
             return None
-        frame = parse_ams2(mem)
-        if frame is not None:
-            self._last_seq = seq
-        return frame
+        raw = self._shm.read()
+        if raw is None:
+            return None
+        s = PCars2.from_buffer_copy(raw)
+        for p in s.mParticipantData:  # nomes dos pilotos fora do arquivo
+            C.memset(C.addressof(p.mName), 0, C.sizeof(p.mName))
+        return {"pcars2": bytes(s)}
+
+    def load_snapshot(self, regions: dict[str, bytes]) -> None:
+        self._shm = BufferReader(regions["pcars2"], C.sizeof(PCars2))
+
+    def mapping_status(self) -> dict:
+        return {self._shm.name: self._shm.mapped_size if self._shm.open() else None}
+
+    def waiting_hint(self) -> str | None:
+        if not self._shm.open():
+            return ("Automobilista 2 aberto, mas sem dados: no jogo, Opções → Sistema → Memória compartilhada = "
+                    "'Project CARS 2' (e reinicie o jogo).")
+        return None
 
     def close(self) -> None:
         self._shm.close()
+        self._last_seq = -1

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0 — 2026-12-09
+
+### Novo
+- **Le Mans Ultimate**: lê a memória compartilhada nativa do jogo (`LMU_Data`), sem plugin. Basta
+  *Configurações → Jogabilidade → Enable Plugins = ON*. Estruturas conferidas campo a campo com
+  pyLMUSharedMemory (cabeçalho oficial da Studio 397).
+- **Euro Truck Simulator 2** (e American Truck Simulator): pelo plugin open source RenCloud/scs-sdk-plugin
+  (MIT, V.1.12.1), que acompanha o programa. *Verificar este PC* acha o jogo na Steam e instala o plugin com um
+  clique (pede administrador só se a pasta do jogo exigir). Velocidade, marcha (ré incluída), giro, combustível,
+  temperaturas, pressão do óleo, freio de mão, caminhão e cidade de destino.
+- *Verificar este PC* lista os jogos suportados instalados (todas as bibliotecas Steam) e o que falta em cada um.
+- **Gravar diagnóstico do jogo** (aba *Jogos e volume*): com o jogo aberto, grava 15 s da telemetria crua e do
+  que o programa entendeu num `.zip` na Área de Trabalho, para mandar a quem dá suporte. Nomes de pilotos,
+  Steam IDs, servidor e placa são apagados; do log vão só linhas de jogos e erros. O arquivo é reproduzido
+  offline (`python -m desktop.games.diagnostics <zip>`) e pode virar teste de regressão.
+- Aba *Jogos e volume*: aviso quando o jogo está aberto mas sem dados (ex.: AMS2 sem a memória compartilhada
+  ligada, LMU com plugins desligados, plugin do ETS2 ausente ou de outra versão).
+
+### Corrigido
+- Pausar o jogo (AC, ACC, AMS2, LMU, ETS2) não derruba mais o painel de corrida: enquanto o processo do jogo
+  segue aberto, o último quadro é mantido.
+- Automobilista 2: bandeira preta com círculo laranja (falha mecânica) agora aparece como *laranja*; a leitura
+  descarta cópias feitas enquanto o jogo escrevia (número de sequência).
+- A memória compartilhada é aberta inteira (tamanho real via `VirtualQuery`): uma estrutura de versão diferente
+  do jogo não impede mais a leitura, e nada é lido além do mapeamento.
+
+### Validação
+- Firmware sem mudanças (só o número da versão).
+- AC, AMS2, LMU e ETS2 testados com buffers sintéticos e o leitor do Windows com um mapeamento real;
+  **ainda sem teste com os jogos rodando** (ver docs/jogos.md).
+
 ## 0.8.0 — 2026-12-08
 
 ### Mudou

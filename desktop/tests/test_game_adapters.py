@@ -1,0 +1,313 @@
+"""Adaptadores dos jogos com buffers sintéticos (layout binário + conversões), detecção na Steam e plugin SCS."""
+import ctypes as C
+import time
+from pathlib import Path
+
+import pytest
+
+from desktop.app import syscheck
+from desktop.games import installed
+from desktop.games.adapters import ams2, ets2, kunos, lmu, procs
+from desktop.games.adapters.registry import EXPANSION, all_adapters, compatibility_matrix
+from desktop.games.service import GameService, frame_to_values
+
+
+class FakeShm:
+    """Substitui SharedMemoryReader: serve bytes de um buffer como se fosse o mapeamento do jogo."""
+
+    def __init__(self, data: bytes | bytearray, size: int | None = None):
+        self.data = bytearray(data)
+        self.size = size or len(data)
+
+    def open(self) -> bool:
+        return True
+
+    def read(self, offset: int = 0, size: int | None = None):
+        n = self.size if size is None else size
+        if offset + n > len(self.data):
+            return None
+        return bytes(self.data[offset:offset + n])
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.fixture
+def game_running(monkeypatch):
+    monkeypatch.setattr(procs, "running_process_names", lambda max_age=2.0: {
+        "acs.exe", "ams2avx.exe", "le mans ultimate.exe", "eurotrucks2.exe"})
+
+
+def test_registry_has_the_four_games():
+    ids = {a.info.id for a in all_adapters()}
+    assert {"ac", "ams2", "lmu", "ets2"} <= ids
+    assert not {"lmu", "ets2", "ats"} & {e["id"] for e in EXPANSION}
+    rows = {r["id"]: r for r in compatibility_matrix()}
+    assert all(rows[g]["implemented"] for g in ("ac", "ams2", "lmu", "ets2"))
+
+
+# --- Le Mans Ultimate ------------------------------------------------------------------------
+def _lmu_buffer(player_slot=1, player_id=7) -> lmu.ObjectOut:
+    o = lmu.ObjectOut()
+    si = o.scoring.scoringInfo
+    si.mTrackName = b"Le Mans"
+    si.mSession = 10          # corrida
+    si.mNumVehicles = 3
+    si.mInRealtime = True
+    si.mGamePhase = 5
+    si.mMaxLaps = 2147483647  # corrida por tempo
+    si.mSessionTimeRemaining = 3600.0
+    si.mAmbientTemp, si.mTrackTemp = 21.5, 33.0
+    for i in range(3):
+        v = o.scoring.vehScoringInfo[i]
+        v.mID = 10 + i
+        v.mPlace = i + 1
+    pv = o.scoring.vehScoringInfo[player_slot]
+    pv.mID, pv.mIsPlayer, pv.mTotalLaps = player_id, True, 4
+    pv.mBestLapTime, pv.mLastLapTime = 210.5, 212.25
+    o.telemetry.activeVehicles = 3
+    for i in range(3):
+        o.telemetry.telemInfo[i].mID = 20 + i
+    t = o.telemetry.telemInfo[2]        # telemetria do jogador em OUTRO índice: casa pelo mID
+    t.mID = player_id
+    t.mElapsedTime, t.mLapStartET = 1000.0, 950.0
+    t.mGear, t.mEngineRPM, t.mEngineMaxRPM, t.mMaxGears = 4, 7200.0, 8500.0, 6
+    t.mLocalVel.x, t.mLocalVel.y, t.mLocalVel.z = 3.0, 0.0, -40.0
+    t.mUnfilteredThrottle, t.mUnfilteredBrake = 0.75, 0.0
+    t.mFuel, t.mFuelCapacity = 55.5, 90.0
+    t.mEngineWaterTemp, t.mEngineOilTemp = 85.0, 101.0
+    t.mTC, t.mABS, t.mMotorMap, t.mSpeedLimiterActive = 3, 2, 1, True
+    t.mRearBrakeBias = 0.46
+    t.mDeltaBest = -0.321
+    t.mCurrentSector = 0x80000001  # setor 2, no pit lane
+    t.mVehicleName = b"Porsche 963"
+    t.mTrackName = b"Circuit de la Sarthe"
+    for i, w in enumerate(t.mWheels):
+        w.mTemperature[0] = w.mTemperature[1] = w.mTemperature[2] = 273.15 + 90 + i
+        w.mBrakeTemp = 273.15 + 400
+        w.mPressure = 170.0
+        w.mWear = 0.8
+    return o
+
+
+def _lmu_adapter(o: lmu.ObjectOut) -> lmu.LMUAdapter:
+    a = lmu.LMUAdapter()
+    a._shm = FakeShm(bytes(o))
+    return a
+
+
+def test_lmu_reads_player_by_id_and_converts_units(game_running):
+    f = _lmu_adapter(_lmu_buffer()).read()
+    v = f.values
+    assert v["rpm"] == 7200 and v["rpm_max"] == 8500 and v["gear"] == 4 and v["gear_count"] == 6
+    assert v["speed_kmh"] == pytest.approx((3 ** 2 + 40 ** 2) ** 0.5 * 3.6)
+    assert v["tyre_temp_fl_c"] == pytest.approx(90) and v["tyre_temp_rr_c"] == pytest.approx(93)
+    assert v["brake_temp_fl_c"] == pytest.approx(400)          # Kelvin -> °C
+    assert v["tyre_wear_fl_pct"] == pytest.approx(20)          # mWear = fração restante
+    assert v["tyre_press_fl_kpa"] == 170
+    assert v["brake_bias_pct"] == pytest.approx(54)
+    assert v["lap_time_ms"] == pytest.approx(50000) and v["delta_ms"] == pytest.approx(-321)
+    assert v["position"] == 2 and v["lap"] == 5 and v["cars_count"] == 3
+    assert v["best_lap_ms"] == pytest.approx(210500) and v["sector"] == 2
+    assert "laps_total" not in v                               # corrida por tempo
+    assert v["session_type"] == 3 and v["session_state"] == 2 and v["pit_limiter"] == 1
+    assert f.strings == {"car_name": "Porsche 963", "track_name": "Circuit de la Sarthe",
+                         "game_name": "Le Mans Ultimate"}
+    out = frame_to_values(f)
+    assert out["pos"] == "P2/3" and out["gear"] == "4" and out["delta"] == "-0.321"
+
+
+def test_lmu_paused_keeps_game_alive(game_running):
+    a = _lmu_adapter(_lmu_buffer())
+    assert a.read() is not None
+    assert a.read() is None                 # mesmo instante: nada novo
+    a._held_t -= 1.0
+    held = a.read()                         # mas o jogo segue aberto: repete o último quadro
+    assert held is not None and held.values["rpm"] == 7200
+
+
+def test_lmu_without_player_scoring_falls_back_to_player_index(game_running):
+    o = _lmu_buffer()
+    o.scoring.vehScoringInfo[1].mIsPlayer = False
+    o.telemetry.playerHasVehicle, o.telemetry.playerVehicleIdx = True, 2
+    f = _lmu_adapter(o).read()
+    assert f.values["rpm"] == 7200 and "position" not in f.values
+
+
+# --- Euro Truck Simulator 2 (plugin SCS) -------------------------------------------------------
+def _scs_buffer(**kw) -> bytearray:
+    s = ets2.ScsTelemetry()
+    s.sdkActive = True
+    s.time = kw.get("time", 123456)
+    s.paused = kw.get("paused", False)
+    s.scs_values.telemetry_plugin_revision = kw.get("rev", 12)
+    s.scs_values.game = 1
+    s.config_ui.gears = 12
+    s.truck_i.gearDashboard = kw.get("gear", 7)
+    s.config_f.fuelCapacity, s.config_f.engineRpmMax = 800.0, 2500.0
+    s.truck_f.speed = kw.get("speed", 22.0)
+    s.truck_f.engineRpm = 1450.0
+    s.truck_f.gameThrottle, s.truck_f.gameBrake = 0.5, 0.1
+    s.truck_f.fuel = 412.3
+    s.truck_f.waterTemperature, s.truck_f.oilTemperature, s.truck_f.oilPressure = 82.0, 95.0, 60.0
+    s.truck_b.parkBrake = kw.get("park", False)
+    s.config_s.truckBrand = b"Scania"
+    s.config_s.truckName = b"Scania S"
+    s.config_s.cityDst = b"Berlin"
+    return bytearray(bytes(s)) + bytearray(32 * 1024 - C.sizeof(s))  # o mapeamento real tem 32 KB
+
+
+def test_scs_layout_matches_header_zones():
+    assert ets2.ScsTelemetry.config_s.offset == 2300
+    assert ets2.ScsTelemetry.truck_f.offset == ets2.ScsTelemetry.common_f.offset + 4 + C.sizeof(ets2.ConfigF)
+    assert ets2.ScsTelemetry.truck_b.offset == 1500 + C.sizeof(ets2.ConfigB)
+
+
+def test_ets2_maps_truck(game_running):
+    a = ets2.ETS2Adapter()
+    a._shm = FakeShm(_scs_buffer(speed=-5.0, gear=-1, park=True), C.sizeof(ets2.ScsTelemetry))
+    assert a.probe()
+    f = a.read()
+    v = f.values
+    assert v["speed_kmh"] == pytest.approx(18.0) and v["gear"] == -1 and v["gear_count"] == 12
+    assert v["rpm"] == 1450 and v["rpm_max"] == 2500 and v["handbrake_pct"] == 100
+    assert v["fuel_l"] == pytest.approx(412.3) and v["fuel_capacity_l"] == 800
+    assert v["oil_press_kpa"] == pytest.approx(60 * 6.894757, rel=1e-4)
+    assert f.strings == {"car_name": "Scania S", "track_name": "Berlin", "game_name": "Euro Truck Simulator 2"}
+    assert frame_to_values(f)["gear"] == "R"
+
+
+def test_ets2_wrong_plugin_revision_is_not_used(game_running):
+    a = ets2.ETS2Adapter()
+    a._shm = FakeShm(_scs_buffer(rev=11), C.sizeof(ets2.ScsTelemetry))
+    assert not a.probe() and a.read() is None
+    assert "revisão 11" in a.waiting_hint()
+
+
+# --- Automobilista 2 -------------------------------------------------------------------------
+def _pc2(**kw) -> ams2.PCars2:
+    s = ams2.PCars2()
+    s.mGameState, s.mSessionState = 2, 5
+    s.mSequenceNumber = kw.get("seq", 10)
+    s.mRpm, s.mMaxRPM, s.mGear, s.mSpeed = 6000.0, 7500.0, 3, 50.0
+    s.mFuelLevel, s.mFuelCapacity = 0.5, 100.0
+    s.mHighestFlagColour = kw.get("flag", 9)
+    s.mViewedParticipantIndex = 0
+    s.mParticipantData[0].mRacePosition = 4
+    C.memmove(s.mCarName, b"Formula Ultimate", 16)
+    return s
+
+
+def test_ams2_flags_fuel_and_sequence(game_running):
+    a = ams2.AMS2Adapter()
+    a._shm = FakeShm(bytes(_pc2()))
+    f = a.read()
+    assert f.values["flag"] == 8                # preta com círculo laranja = laranja
+    assert f.values["fuel_l"] == 50 and f.values["speed_kmh"] == 180 and f.values["position"] == 4
+    a2 = ams2.AMS2Adapter()
+    a2._shm = FakeShm(bytes(_pc2(seq=11)))     # jogo escrevendo: não usa a cópia
+    assert a2.read() is None
+
+
+# --- Assetto Corsa ---------------------------------------------------------------------------
+def test_ac_parse_and_pause_hold(game_running):
+    ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
+    ph.packetId, ph.rpms, ph.gear, ph.speedKmh, ph.fuel = 5, 7000, 3, 150.0, 30.0  # gear 3 = 2ª
+    ph.wheelsPressure[0] = 27.5
+    gr.status, gr.session, gr.position, gr.completedLaps, gr.flag = 2, 2, 3, 1, 1
+    gr.iBestTime, gr.iLastTime, gr.iCurrentTime = 95000, 96000, 1234
+    st.maxRpm, st.maxFuel = 8000, 60.0
+    for i, ch in enumerate("ks_porsche"):
+        st.carModel[i] = ord(ch)
+    a = kunos.AssettoCorsaAdapter()
+    a._ph = FakeShm(bytes(ph) + bytes(4096 - C.sizeof(ph)), C.sizeof(ph))
+    a._gr = FakeShm(bytes(gr) + bytes(4096 - C.sizeof(gr)), C.sizeof(gr))
+    a._st = FakeShm(bytes(st) + bytes(4096 - C.sizeof(st)), 2048)
+    f = a.read()
+    v = f.values
+    assert v["gear"] == 2 and v["rpm"] == 7000 and v["session_type"] == 3 and v["flag"] == 3
+    assert v["position"] == 3 and v["lap"] == 2 and v["best_lap_ms"] == 95000 and v["rpm_max"] == 8000
+    assert v["tyre_press_fl_kpa"] == pytest.approx(27.5 * 6.894757, rel=1e-4)
+    assert f.strings["car_name"] == "ks_porsche"
+    assert a.read() is None                     # pausado: packetId parado
+    a._held_t -= 1.0
+    assert a.read() is not None                 # ...mas o jogo não "fecha" no painel
+
+
+# --- serviço: jogo aberto sem dados ----------------------------------------------------------
+def test_service_reports_hint_when_game_open_without_data(game_running):
+    a = ams2.AMS2Adapter()
+    a._shm.open = lambda: False                 # memória compartilhada desligada no jogo
+    hints = []
+    svc = GameService(lambda _v: None, lambda _g: None, adapters=[a], on_hint=hints.append)
+    assert svc._probe() is None
+    assert hints and "Project CARS 2" in hints[-1]
+
+
+# --- Steam e plugin SCS ----------------------------------------------------------------------
+def _fake_steam(tmp_path: Path) -> Path:
+    root, lib2 = tmp_path / "Steam", tmp_path / "Games" / "SteamLibrary"
+    for lib in (root, lib2):
+        (lib / "steamapps" / "common").mkdir(parents=True)
+    (root / "steamapps" / "libraryfolders.vdf").write_text(
+        '"libraryfolders"\n{\n "0"\n {\n  "path"  "%s"\n }\n "1"\n {\n  "path"  "%s"\n }\n}\n'
+        % (str(root).replace("\\", "\\\\"), str(lib2).replace("\\", "\\\\")), encoding="utf-8")
+    for lib, appid, name in ((root, 244210, "assettocorsa"), (lib2, 227300, "Euro Truck Simulator 2"),
+                             (lib2, 2399420, "Le Mans Ultimate")):
+        (lib / "steamapps" / f"appmanifest_{appid}.acf").write_text(
+            '"AppState"\n{\n "appid" "%d"\n "installdir" "%s"\n}\n' % (appid, name), encoding="utf-8")
+        (lib / "steamapps" / "common" / name).mkdir()
+    (lib2 / "steamapps" / "common" / "Euro Truck Simulator 2" / "bin" / "win_x64").mkdir(parents=True)
+    return root
+
+
+def test_find_installed_games_across_libraries(tmp_path):
+    root = _fake_steam(tmp_path)
+    found = {g.game.id: g.path for g in installed.find_installed(installed.steam_libraries(root))}
+    assert set(found) == {"ac", "ets2", "lmu"}
+    assert found["ets2"].name == "Euro Truck Simulator 2"
+
+
+def test_install_scs_plugin_and_checks(tmp_path):
+    assert installed.bundled_scs_dll().exists()
+    root = _fake_steam(tmp_path)
+    games = installed.find_installed(installed.steam_libraries(root))
+    ets = next(g for g in games if g.game.id == "ets2")
+    pr = syscheck.Probe(games=games, scs_plugin={"ets2": installed.scs_plugin_state(ets.path)})
+    by_key = {c.key: c for c in syscheck.game_checks(pr)}
+    assert by_key["game_ets2"].status == syscheck.WARN and by_key["game_ets2"].action_id == "scs_plugin"
+    assert by_key["game_ac"].status == syscheck.OK
+    assert "Enable Plugins" in by_key["game_lmu"].detail
+
+    ok, msg = installed.install_scs_plugin(Path(by_key["game_ets2"].arg))
+    assert ok, msg
+    assert installed.scs_plugin_state(ets.path) == "ok"
+    pr.scs_plugin["ets2"] = "ok"
+    assert {c.key: c for c in syscheck.game_checks(pr)}["game_ets2"].status == syscheck.OK
+
+
+def test_install_scs_plugin_rejects_unknown_folder(tmp_path):
+    ok, msg = installed.install_scs_plugin(tmp_path)
+    assert not ok and "não reconhecida" in msg
+
+
+# --- leitor real de memória compartilhada do Windows -----------------------------------------
+@pytest.mark.skipif(not __import__("sys").platform == "win32", reason="só Windows")
+def test_shared_memory_reader_maps_whole_section_without_creating():
+    import mmap
+    import os
+
+    from desktop.games.adapters.winshm import SharedMemoryReader
+    name = f"AuxDeckTest_{os.getpid()}_{time.monotonic_ns()}"
+    r = SharedMemoryReader(name, 64)
+    assert not r.open()                       # não existe: não cria
+    m = mmap.mmap(-1, 5000, tagname=name)     # o "jogo" cria 5000 bytes
+    try:
+        m[4990:5000] = b"0123456789"
+        big = SharedMemoryReader(name, 8192)  # estrutura nossa MAIOR que a do jogo: ainda abre
+        assert big.open() and big.mapped_size >= 5000
+        assert big.read(4990, 10) == b"0123456789"
+        assert big.read(big.mapped_size - 4, 8) is None   # além do mapeamento: None, não lixo
+        big.close()
+    finally:
+        m.close()

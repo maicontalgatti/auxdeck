@@ -21,6 +21,7 @@ SPOTIFY_STORE = "ms-windows-store://pdp/?productid=9NCBCSZSJRSB"
 class _Sig(QObject):
     probed = Signal(object)
     driver_done = Signal(bool, str)
+    plugin_done = Signal(bool, str)
 
 
 class CheckDialog(QDialog):
@@ -32,6 +33,7 @@ class CheckDialog(QDialog):
         self._sig = _Sig()
         self._sig.probed.connect(self._render)
         self._sig.driver_done.connect(self._driver_done)
+        self._sig.plugin_done.connect(self._plugin_done)
         self._busy = False
         self._driver_running = False
         self._probe: syscheck.Probe | None = None
@@ -153,6 +155,27 @@ class CheckDialog(QDialog):
             self._render(None)
         elif c.action_id == "spotify":
             webbrowser.open(SPOTIFY_STORE)
+        elif c.action_id == "scs_plugin":
+            self._install_scs_plugin(c)
+
+    def _install_scs_plugin(self, c: syscheck.Check) -> None:
+        from pathlib import Path
+
+        from ..games import installed
+        self.lbl_note.setText("Instalando o plugin de telemetria…")
+
+        def work():
+            ok, msg = installed.install_scs_plugin(Path(c.arg))
+            self._sig.plugin_done.emit(ok, msg)
+
+        threading.Thread(target=work, name="scs-plugin", daemon=True).start()
+
+    def _plugin_done(self, ok: bool, msg: str) -> None:
+        self.lbl_note.setText(msg)
+        self.lbl_note.setStyleSheet(f"color:{ICON[syscheck.OK if ok else syscheck.FAIL][1]}")
+        if self._probe is not None:
+            syscheck.probe_games(self._probe)
+        self._render(None)
 
     def _install_driver(self, instance_id: str) -> None:
         if QMessageBox.question(

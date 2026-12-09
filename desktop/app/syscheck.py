@@ -46,6 +46,8 @@ class Probe:
     spotify_appx: bool = False
     spotify_desktop: bool = False
     driver_policy: bool = False  # política da empresa restringe instalação de dispositivos
+    games: list = field(default_factory=list)  # [InstalledGame] (bibliotecas Steam)
+    scs_plugin: dict = field(default_factory=dict)  # id do jogo SCS -> "ok" | "other" | "missing"
 
 
 @dataclass
@@ -55,7 +57,7 @@ class Check:
     status: str
     detail: str
     action: str = ""          # rótulo do botão
-    action_id: str = ""       # driver | flash | update | autostart | spotify | bt_settings
+    action_id: str = ""       # driver | flash | update | autostart | spotify | bt_settings | scs_plugin
     arg: str = ""
 
 
@@ -93,6 +95,7 @@ def probe() -> Probe:
     p.driver_policy = _driver_policy()
     if sys.platform != "win32":
         return p
+    probe_games(p)
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PROBE], capture_output=True,
                            text=True, timeout=25, creationflags=NOWIN)
@@ -106,6 +109,45 @@ def probe() -> Probe:
     p.usb = [usb] if isinstance(usb, dict) else list(usb)
     p.spotify_appx = bool(data.get("spotify_appx"))
     return p
+
+
+def probe_games(p: Probe) -> None:
+    from ..games import installed
+    try:
+        p.games = installed.find_installed()
+        p.scs_plugin = {g.game.id: installed.scs_plugin_state(g.path) for g in p.games
+                        if g.game.id in installed.SCS_GAMES}
+    except Exception:  # nunca derruba a verificação por causa dos jogos
+        log.warning("detecção de jogos falhou", exc_info=True)
+
+
+def game_checks(pr: Probe) -> list[Check]:
+    from ..games.installed import SCS_GAMES
+    out = []
+    for g in pr.games:
+        gd = g.game
+        title = f"Jogo: {gd.name}"
+        if gd.id in SCS_GAMES:
+            st = pr.scs_plugin.get(gd.id, "missing")
+            if st == "ok":
+                out.append(Check(f"game_{gd.id}", title, OK, "Plugin de telemetria instalado. Ao abrir o jogo o "
+                                 "painel de corrida aparece sozinho."))
+            elif st == "other":
+                out.append(Check(f"game_{gd.id}", title, INFO, "Já existe um scs-telemetry.dll de outra versão na "
+                                 "pasta de plugins do jogo. Se o painel não mostrar dados, substitua pelo que acompanha "
+                                 "o AuxDeck (com o jogo fechado).", "Substituir plugin", "scs_plugin", str(g.path)))
+            else:
+                out.append(Check(f"game_{gd.id}", title, WARN, "Falta o plugin de telemetria (o jogo só fornece "
+                                 "dados por plugin). O botão copia o plugin open source que acompanha o AuxDeck para "
+                                 "a pasta do jogo; feche o jogo antes.", "Instalar plugin", "scs_plugin",
+                                 str(g.path)))
+        elif gd.setup:
+            out.append(Check(f"game_{gd.id}", title, INFO, gd.setup + " Depois disso o painel de corrida aparece "
+                             "sozinho com o jogo aberto."))
+        else:
+            out.append(Check(f"game_{gd.id}", title, OK, "Nada a configurar: o painel de corrida aparece sozinho "
+                             "com o jogo aberto."))
+    return out
 
 
 def evaluate(pr: Probe, *, connected: bool, transport: str | None, port: str | None, device_fw: str | None,
@@ -172,6 +214,8 @@ def evaluate(pr: Probe, *, connected: bool, transport: str | None, port: str | N
                          "(parear em Configurações → Bluetooth, confirmando com o botão BOOT)."))
     else:
         out.append(Check("bluetooth", "Bluetooth (opcional)", INFO, "Sem adaptador Bluetooth ativo: use o USB."))
+
+    out += game_checks(pr)
 
     out.append(Check("autostart", "Iniciar com o Windows", OK if autostart_on else INFO,
                      "Ligado (fica perto do relógio)." if autostart_on else "Desligado.",

@@ -100,18 +100,22 @@ class GameService:
 
     on_telemetry(dict | None): valores prontos (None = jogo terminou / sem dados)
     on_game(str | None): nome do jogo detectado (None = nenhum)
+    on_hint(str | None): jogo aberto mas sem dados — o que ajustar (None = nada)
     """
 
     PROBE_EVERY_S = 2.0
     STALE_S = 3.0
 
     def __init__(self, on_telemetry: Callable[[dict | None], None], on_game: Callable[[str | None], None],
-                 adapters: list[Adapter] | None = None, rate_hz: float = 15.0):
+                 adapters: list[Adapter] | None = None, rate_hz: float = 15.0,
+                 on_hint: Callable[[str | None], None] | None = None):
         if adapters is None:
             from desktop.games.adapters.registry import all_adapters
             adapters = all_adapters()
         self.adapters = [a for a in adapters if a.supported_here()]
         self.on_telemetry, self.on_game = on_telemetry, on_game
+        self.on_hint = on_hint or (lambda _h: None)
+        self.hint: str | None = None
         self.rate_hz = rate_hz
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -195,14 +199,27 @@ class GameService:
         if current is not None:
             self._close(current)
 
+    def _set_hint(self, hint: str | None) -> None:
+        if hint != self.hint:
+            self.hint = hint
+            if hint:
+                log.info("jogo sem dados: %s", hint)
+            self.on_hint(hint)
+
     def _probe(self) -> Adapter | None:
+        from desktop.games.adapters.procs import any_running
+        hint = None
         for a in self.adapters:
             try:
                 if a.probe():
                     a.open()
+                    self._set_hint(None)
                     return a
+                if hint is None and any_running(a.info.process_names):
+                    hint = a.waiting_hint()
             except Exception:
                 log.debug("probe falhou: %s", a.info.name, exc_info=True)
+        self._set_hint(hint)
         return None
 
     @staticmethod

@@ -3,7 +3,8 @@
 **A tela auxiliar do seu PC.**
 
 Painel de mesa com **ESP32 + tela TFT 3,2" (320×240)** que mostra **a música do Spotify em tempo real** (capa,
-título, artista, progresso), um **painel de corrida para jogos** (Assetto Corsa, ACC, Automobilista 2, iRacing),
+título, artista, progresso), um **painel de corrida para jogos** (Assetto Corsa, ACC, Automobilista 2, Le Mans Ultimate, iRacing e
+Euro Truck Simulator 2),
 o **aviso de volume** do Windows e telas de hardware do PC, relógio e ambiente. As telas são editáveis num
 **editor visual** dentro do próprio programa.
 
@@ -105,9 +106,21 @@ Segurança do Bluetooth: só aceita PCs pareados com **confirmação física no 
 | Tela | De onde vêm os dados |
 |---|---|
 | **Spotify** | sessão de mídia do Windows (a mesma do controle de volume): app desktop ou da Microsoft Store |
-| **Corrida** | memória compartilhada (só leitura) de **Assetto Corsa, ACC, Automobilista 2, iRacing**; troca sozinha quando o jogo abre. Sem jogo: *Jogos e volume → Simular corrida* |
+| **Corrida** | memória compartilhada (só leitura) de **Assetto Corsa, ACC, Automobilista 2, Le Mans Ultimate, iRacing, Euro Truck Simulator 2 / ATS**; troca sozinha quando o jogo abre. Sem jogo: *Jogos e volume → Simular corrida* |
 | **Volume** | aviso de 2 s ao mudar o volume do Windows |
 | **Hardware / Relógio / Ambiente** | CPU, RAM, GPU (opcional), hora |
+
+#### Jogos: o que configurar (uma vez)
+
+| Jogo | No jogo | Observação |
+|---|---|---|
+| Assetto Corsa / ACC | nada | |
+| Automobilista 2 | *Opções → Sistema → Memória compartilhada* = **Project CARS 2** | |
+| Le Mans Ultimate | *Configurações → Jogabilidade → Enable Plugins* = **ON** | memória nativa do jogo, sem plugin |
+| Euro Truck Simulator 2 / ATS | nada | precisa do plugin de telemetria: **Verificar este PC → Instalar plugin** (aceite o aviso do SDK na 1ª abertura) |
+
+O *Verificar este PC* lista os jogos encontrados na Steam com o que falta em cada um, e a aba *Jogos e volume*
+avisa quando um jogo está aberto mas não manda dados. Detalhes e fontes: [docs/jogos.md](docs/jogos.md).
 
 **Editor de telas** (aba *Editor de telas*): 27 componentes (textos, números, barras, arcos, LEDs de troca,
 capa…), camadas, regras de cor e de visibilidade, 13 modelos prontos, desfazer/refazer e envio direto ao painel

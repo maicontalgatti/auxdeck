@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from .ams2 import AMS2Adapter
 from .base import Adapter
+from .ets2 import ETS2Adapter
 from .f1 import F1Adapter
 from .iracing import IRacingAdapter
 from .kunos import ACCAdapter, AssettoCorsaAdapter
+from .lmu import LMUAdapter
 
 
 def all_adapters() -> list[Adapter]:
@@ -21,7 +23,7 @@ def all_adapters() -> list[Adapter]:
     O F1 25 (F1Adapter) usa telemetria UDP e exigiria abrir uma porta no PC, o que a
     especificação do AuxDeck proíbe; fica só em `disabled_adapters()`.
     """
-    return [AssettoCorsaAdapter(), ACCAdapter(), AMS2Adapter(), IRacingAdapter()]
+    return [AssettoCorsaAdapter(), ACCAdapter(), AMS2Adapter(), LMUAdapter(), ETS2Adapter(), IRacingAdapter()]
 
 
 def disabled_adapters() -> list[Adapter]:
@@ -33,8 +35,6 @@ def disabled_adapters() -> list[Adapter]:
 EXPANSION = [
     dict(id="ac_evo", name="Assetto Corsa EVO", method="shared_memory", platforms=["windows"], status="pendente",
          notes="Usa mapeamentos no estilo Kunos com estruturas próprias (Graphic/Static 'Evo'). Aguardar documentação estável do early access."),
-    dict(id="lmu", name="Le Mans Ultimate", method="shared_memory", platforms=["windows"], status="pendente",
-         notes="Memória compartilhada nativa adicionada pela Studio 397 (baseada no rFactor 2). Validar estrutura atual."),
     dict(id="rf2", name="rFactor 2", method="shared_memory (plugin)", platforms=["windows"], status="pendente",
          notes="Requer o plugin rFactor2SharedMemoryMapPlugin (open source) instalado pelo usuário."),
     dict(id="r3e", name="RaceRoom Racing Experience", method="shared_memory", platforms=["windows"], status="pendente",
@@ -51,10 +51,6 @@ EXPANSION = [
          status="pendente", notes="Pacotes definidos em arquivos JSON na pasta de documentos do jogo."),
     dict(id="dr2", name="DiRT Rally 2.0", method="udp (extradata=3)", platforms=["windows"], status="pendente",
          notes="Habilitar em hardware_settings_config.xml (udp enabled, extradata=3)."),
-    dict(id="ets2", name="Euro Truck Simulator 2", method="sdk (plugin DLL oficial)", platforms=["windows", "linux"],
-         status="pendente", notes="SCS Telemetry SDK: requer plugin nativo na pasta plugins do jogo."),
-    dict(id="ats", name="American Truck Simulator", method="sdk (plugin DLL oficial)", platforms=["windows", "linux"],
-         status="pendente", notes="Mesmo SDK do ETS2."),
     dict(id="acr", name="Assetto Corsa Rally", method="shared_memory (provável)", platforms=["windows"],
          status="pendente", notes="Lançamento recente da Kunos/Supernova; avaliar quando houver documentação."),
 ]

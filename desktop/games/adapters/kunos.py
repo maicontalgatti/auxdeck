@@ -16,7 +16,7 @@ from desktop.games.model import Frame
 
 from .base import Adapter, AdapterInfo
 from .procs import any_running
-from .winshm import SharedMemoryReader, wstr
+from .winshm import BufferReader, SharedMemoryReader, wstr
 
 F = C.c_float
 I = C.c_int32
@@ -226,18 +226,45 @@ class _KunosAdapter(Adapter):
         if not (self._ph.open() and self._gr.open() and self._st.open()):
             return None
         ph = self._ph.read()
+        if ph is None:
+            return None
         packet = int.from_bytes(ph[:4], "little", signed=True)
         if packet == self._last_packet:
-            return None
-        self._last_packet = packet
+            return self._hold()  # pausado: a física para de contar pacotes
         now = time.monotonic()
         if self._static is None or now - self._static_t > 2.0:
             self._static, self._static_t = self._st.read(), now
-        return self.parser(ph, self._gr.read(), self._static)
+        gr = self._gr.read()
+        if gr is None or self._static is None:
+            return None
+        self._last_packet = packet
+        return self._fresh(self.parser(ph, gr, self._static))
+
+    def snapshot(self) -> dict[str, bytes] | None:
+        if not (self._ph.open() and self._gr.open() and self._st.open()):
+            return None
+        regions = {"physics": self._ph.read(), "graphics": self._gr.read(), "static": self._st.read()}
+        if any(v is None for v in regions.values()):
+            return None
+        st = bytearray(regions["static"])  # nome/sobrenome/apelido do piloto fora do arquivo
+        a, b = StaticHead.playerName.offset, StaticHead.playerNick.offset + StaticHead.playerNick.size
+        st[a:b] = bytes(b - a)
+        regions["static"] = bytes(st)
+        return regions
+
+    def load_snapshot(self, regions: dict[str, bytes]) -> None:
+        self._ph = BufferReader(regions["physics"], self.physics_size)
+        self._gr = BufferReader(regions["graphics"], self.graphics_size)
+        self._st = BufferReader(regions["static"], 2048)
+
+    def mapping_status(self) -> dict:
+        return {r.name: (r.mapped_size if r.open() else None) for r in (self._ph, self._gr, self._st)}
 
     def close(self) -> None:
         for r in (self._ph, self._gr, self._st):
             r.close()
+        self._last_packet = -1
+        self._static = None
 
 
 class AssettoCorsaAdapter(_KunosAdapter):

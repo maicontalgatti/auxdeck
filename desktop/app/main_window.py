@@ -36,6 +36,8 @@ class _Signals(QObject):
     flash_line = Signal(str)
     flash_done = Signal(bool, str)
     driver = Signal(str)
+    diag_pct = Signal(int)
+    diag_done = Signal(bool, str)
 
 
 def make_icon(color: str) -> QIcon:
@@ -314,6 +316,11 @@ class MainWindow(QMainWindow):
         self.lbl_game = QLabel("Nenhum jogo detectado")
         self.lbl_game.setStyleSheet(f"color:{GREY}; font-weight:600")
         f.addRow("Jogo", self.lbl_game)
+        self.lbl_game_hint = QLabel("")
+        self.lbl_game_hint.setWordWrap(True)
+        self.lbl_game_hint.setStyleSheet("color:#d08a00")
+        self.lbl_game_hint.setVisible(False)
+        f.addRow(self.lbl_game_hint)
         chk_en = QCheckBox("Detectar jogos suportados (memória compartilhada do jogo, somente leitura, sem rede)")
         chk_en.setChecked(s.games_enabled)
         chk_en.toggled.connect(self.ctl.set_games_enabled)
@@ -331,6 +338,16 @@ class MainWindow(QMainWindow):
         self.btn_race.setCheckable(True)
         self.btn_race.toggled.connect(self._race_toggled)
         f.addRow(self.btn_race)
+        self.btn_diag = QPushButton("Gravar diagnóstico do jogo (15 s)")
+        self.btn_diag.setToolTip("Com o jogo aberto e o carro na pista: grava a telemetria crua e o que o programa "
+                                 "entendeu, num .zip na Área de Trabalho, para mandar a quem dá suporte.\n"
+                                 "Nomes de pilotos, Steam IDs e placas são apagados do arquivo.")
+        self.btn_diag.clicked.connect(self._diag_clicked)
+        self.lbl_diag = QLabel("")
+        self.lbl_diag.setWordWrap(True)
+        self.lbl_diag.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        f.addRow(self.btn_diag)
+        f.addRow(self.lbl_diag)
 
         tbl = QTableWidget(0, 4)
         tbl.setHorizontalHeaderLabels(["Jogo", "Método", "Situação", "Observações"])
@@ -362,6 +379,10 @@ class MainWindow(QMainWindow):
         lay.addWidget(g, 1)
         lay.addWidget(v)
         self.ctl.game_changed.connect(self._on_game)
+        self.ctl.game_hint.connect(self._on_game_hint)
+        self._diag_sig = _Signals()
+        self._diag_sig.diag_pct.connect(self._diag_progress)
+        self._diag_sig.diag_done.connect(self._diag_done)
         self.ctl.volume_changed.connect(
             lambda p, m: self.lbl_volume.setText("Mudo" if m else f"{p}%"))
         return w
@@ -369,6 +390,44 @@ class MainWindow(QMainWindow):
     def _race_toggled(self, on: bool) -> None:
         self.ctl.set_race_simulation(on)
         self.btn_race.setText("Parar simulação de corrida" if on else "Simular corrida (testar o painel sem jogo)")
+
+    def _diag_clicked(self) -> None:
+        self.btn_diag.setEnabled(False)
+        self.lbl_diag.setStyleSheet("")
+        self.lbl_diag.setText("Gravando… continue pilotando (acelere, frie, troque de marcha).")
+
+        def work():
+            from desktop.games import diagnostics
+            try:
+                path = diagnostics.record(progress=lambda p: self._diag_sig.diag_pct.emit(int(p * 100)))
+                self._diag_sig.diag_done.emit(True, str(path))
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).exception("diagnóstico de jogo falhou")
+                self._diag_sig.diag_done.emit(False, str(exc))
+
+        threading.Thread(target=work, name="game-diag", daemon=True).start()
+
+    def _diag_progress(self, pct: int) -> None:
+        self.btn_diag.setText(f"Gravando diagnóstico… {pct}%")
+
+    def _diag_done(self, ok: bool, msg: str) -> None:
+        self.btn_diag.setEnabled(True)
+        self.btn_diag.setText("Gravar diagnóstico do jogo (15 s)")
+        if ok:
+            self.lbl_diag.setStyleSheet(f"color:{GREEN}")
+            self.lbl_diag.setText(f"Pronto: {msg}<br>Mande este arquivo para quem dá suporte.")
+            try:
+                os.startfile(os.path.dirname(msg))
+            except OSError:
+                pass
+        else:
+            self.lbl_diag.setStyleSheet(f"color:{RED}")
+            self.lbl_diag.setText(f"Falhou: {msg}")
+
+    def _on_game_hint(self, hint) -> None:
+        self.lbl_game_hint.setText(f"⚠ {hint}" if hint else "")
+        self.lbl_game_hint.setVisible(bool(hint))
 
     def _on_game(self, name) -> None:
         self.lbl_game.setText(name or "Nenhum jogo detectado")

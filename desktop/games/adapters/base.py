@@ -47,3 +47,46 @@ class Adapter(ABC):
 
     def close(self) -> None:  # noqa: B027
         pass
+
+    # -- diagnóstico -----------------------------------------------------------------------------
+    def snapshot(self) -> dict[str, bytes] | None:
+        """Cópia crua (anonimizada) das memórias que este adaptador lê, para gravar um diagnóstico.
+        None = jogo sem memória aberta (ou adaptador sem suporte)."""
+        return None
+
+    def load_snapshot(self, regions: dict[str, bytes]) -> None:
+        """Passa a ler de uma cópia gravada por `snapshot()` (reprodução offline)."""
+        raise NotImplementedError
+
+    def mapping_status(self) -> dict:
+        """Para o diagnóstico: quais memórias abriram e com que tamanho."""
+        return {}
+
+    def waiting_hint(self) -> str | None:
+        """Processo do jogo aberto mas sem dados: o que o usuário precisa ajustar (None = nada a dizer)."""
+        return None
+
+    # -- jogo pausado ----------------------------------------------------------------------
+    HOLD_EVERY_S = 0.5
+    _held: Frame | None = None
+    _held_t: float = 0.0
+
+    def _fresh(self, frame: Frame) -> Frame:
+        """Registra um quadro novo (com dados que mudaram) e o devolve."""
+        import time
+        self._held, self._held_t = frame, time.monotonic()
+        return frame
+
+    def _hold(self) -> Frame | None:
+        """Sem dados novos (jogo pausado, no menu ou em replay): repete o último quadro a cada 0,5 s enquanto
+        o processo do jogo seguir aberto, para o serviço não dar o jogo por encerrado."""
+        import time
+
+        from .procs import any_running
+        now = time.monotonic()
+        if self._held is None or now - self._held_t < self.HOLD_EVERY_S:
+            return None
+        if not any_running(self.info.process_names):
+            return None
+        self._held_t = now
+        return self._held.copy()
