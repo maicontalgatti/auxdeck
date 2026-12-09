@@ -305,6 +305,29 @@ def test_ac_parse_and_pause_hold(game_running):
     assert a.read() is not None                 # ...mas o jogo não "fecha" no painel
 
 
+def test_shift_point_estimated_when_game_gives_only_rpm_max():
+    from desktop.games.model import Frame
+    from desktop.layout_editor.render import SimValues, cond_true
+    f = Frame()
+    f.set("rpm", 7300)
+    f.set("rpm_max", 7550)                       # AC: só o máximo
+    out = frame_to_values(f)
+    assert out["rpm_shift"] == 7172 and out["shift"] == 1
+    # a regra da biblioteca ("marcha vermelha em 100% do RPM de troca") agora dispara
+    sv = SimValues()
+    sv.set_prefixed("tel.", out)
+    assert cond_true({"f": "tel.rpm", "op": ">=", "v": 100, "m": "pct_rpm_shift"}, sv)
+    f.set("rpm", 6000)
+    assert frame_to_values(f)["shift"] == 0
+    f.set("rpm_shift", 7000)                     # iRacing: o do jogo vale
+    assert frame_to_values(f)["rpm_shift"] == 7000
+    g = Frame()
+    g.set("rpm", 9000)
+    g.set("rpm_max", 12000)
+    g.set("rev_lights_pct", 40)                  # luzes de giro do jogo: sem estimativa
+    assert "rpm_shift" not in frame_to_values(g)
+
+
 def test_ac_physics_never_ran_is_no_data(game_running):
     ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()   # tudo zerado: menu inicial
     a = kunos.AssettoCorsaAdapter()

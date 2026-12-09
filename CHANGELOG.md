@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.4 — 2026-12-09
+
+### Corrigido
+- **Shift light não acionava no Assetto Corsa** (nem no ACC, AMS2, LMU e ETS2): as regras "% do RPM de troca"
+  (marcha vermelha, flash de tela, conta-giros e barra de RPM mudando de cor, shift light circular) dependiam do
+  RPM ideal de troca, que só o iRacing informa. Quando o jogo dá só o RPM máximo, o ponto de troca passa a ser
+  95% dele (o mesmo critério da luz de troca segmentada). Jogos com luzes de giro próprias seguem usando as do
+  jogo. Sem mudança no firmware.
+
 ## 0.9.3 — 2026-12-09
 
 Primeira sessão de testes ao vivo pela rede (LMU e Assetto Corsa com o jogo rodando em outro PC).

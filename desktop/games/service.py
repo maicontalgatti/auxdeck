@@ -19,6 +19,7 @@ from desktop.games.model import ENUMS, Frame
 log = logging.getLogger(__name__)
 
 _TEL_KEY = re.compile(r"\{tel\.([a-z0-9_]+)\}")
+SHIFT_FALLBACK_PCT = 95  # ponto de troca estimado quando o jogo não informa (% do RPM máximo)
 
 
 def fmt_laptime(ms: float | None) -> str | None:
@@ -65,8 +66,15 @@ def frame_to_values(f: Frame) -> dict[str, object]:
         out["rpm_pct"] = max(0, min(100, int(rpm * 100 / rmax)))
     if "rev_lights_pct" in v:
         out["rpm_pct"] = int(v["rev_lights_pct"])
-    if rpm is not None and v.get("rpm_shift"):
-        out["shift"] = 1 if rpm >= v["rpm_shift"] else 0
+    shift = v.get("rpm_shift")
+    if not shift and rmax and "rev_lights_pct" not in v:
+        # Só o iRacing informa o ponto de troca; AC, ACC, AMS2, LMU e ETS2 dão só o RPM máximo. Sem isto as
+        # regras "% do RPM de troca" (marcha vermelha, flash, conta-giros) nunca disparavam nesses jogos.
+        # 95% do máximo = o mesmo critério da luz de troca segmentada sem ponto de troca (fb_pct padrão).
+        shift = rmax * SHIFT_FALLBACK_PCT / 100
+        out["rpm_shift"] = int(round(shift))
+    if rpm is not None and shift:
+        out["shift"] = 1 if rpm >= shift else 0
     put("lap_time", fmt_laptime(v.get("lap_time_ms")))
     put("last_lap", fmt_laptime(v.get("last_lap_ms")))
     put("best_lap", fmt_laptime(v.get("best_lap_ms")))
