@@ -6,8 +6,8 @@
 `%LOCALAPPDATA%\Programs\AuxDeck`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
 o Windows” e registra em *Aplicativos instalados*. Rodar o Setup de uma versão nova atualiza mantendo
 configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Ao terminar, abre o app com
-`--check` (tela *Verificar este PC*, que também abre sozinha no primeiro uso). Passo a passo ilustrado:
-[PC-DO-AMIGO.md](PC-DO-AMIGO.md).
+`--check` (tela *Verificar este PC*, que também abre sozinha no primeiro uso). Passo a passo para o usuário:
+[README → Como usar](../README.md#como-usar).
 
 **Pelo código-fonte (desenvolvimento):**
 
