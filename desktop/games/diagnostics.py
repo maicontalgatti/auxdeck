@@ -86,7 +86,15 @@ def _log_tail(max_lines: int = 600) -> str:
     except OSError:
         return ""
     keep = re.compile(r" (ERROR|WARNING|CRITICAL) | desktop\.games")
-    return "\n".join([ln for ln in lines if keep.search(ln)][-max_lines:])
+    return anonymize_log("\n".join([ln for ln in lines if keep.search(ln)][-max_lines:]))
+
+
+_USER_DIR = re.compile(r"(?i)\b([a-z]:[\\/](?:users|usuários|documents and settings)[\\/])[^\\/\r\n\"']+")
+
+
+def anonymize_log(text: str) -> str:
+    """Troca o nome do usuário do Windows nos caminhos (C:\\Users\\<nome>\\...) por <usuário>."""
+    return _USER_DIR.sub(r"\1<usuário>", text)
 
 
 def _app_version() -> str:
@@ -240,14 +248,22 @@ def _main(argv: list[str]) -> int:
             print("adaptador:", json.dumps(st, ensure_ascii=False))
     for r in replay_zip(path):
         now = r["now"] or {}
-        v, d, s = now.get("values") or {}, now.get("display") or {}, now.get("strings") or {}
-        keys = ("rpm", "rpm_max", "speed_kmh", "fuel_l", "position", "lap", "water_temp_c", "tyre_temp_fl_c",
-                "brake_temp_fl_c", "tyre_press_fl_kpa", "session_state")
-        brief = " ".join(f"{k}={v[k]:g}" for k in keys if k in v)
         changed = "" if (r["recorded"].get("values") == now.get("values")) else "  [MUDOU desde a gravação]"
-        print(f"{r['adapter']} #{r['i']:03d} gear={d.get('gear')} {brief} {s}{changed}"
+        print(describe(r["adapter"], r["i"], now) + changed
               + (f" ERRO {r['recorded']['error']}" if r["recorded"].get("error") else ""))
     return 0
+
+
+BRIEF_KEYS = ("rpm", "rpm_max", "speed_kmh", "fuel_l", "position", "lap", "water_temp_c", "tyre_temp_fl_c",
+              "brake_temp_fl_c", "tyre_press_fl_kpa", "speed_limit_kmh", "session_state")
+
+
+def describe(adapter_id: str, i: int, rec: dict | None) -> str:
+    """Uma linha legível de uma amostra (o que `_frame_record` produziu)."""
+    rec = rec or {}
+    v, d, s = rec.get("values") or {}, rec.get("display") or {}, rec.get("strings") or {}
+    brief = " ".join(f"{k}={v[k]:g}" for k in BRIEF_KEYS if k in v)
+    return f"{adapter_id} #{i:03d} gear={d.get('gear')} {brief} {s}"
 
 
 if __name__ == "__main__":

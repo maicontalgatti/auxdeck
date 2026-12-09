@@ -184,6 +184,48 @@ def test_ets2_wrong_plugin_revision_is_not_used(game_running):
     assert "revisão 11" in a.waiting_hint()
 
 
+def test_ets2_truck_extras(game_running):
+    buf = ets2.ScsTelemetry.from_buffer_copy(bytes(_scs_buffer()[:C.sizeof(ets2.ScsTelemetry)]))
+    buf.truck_f.speedLimit, buf.truck_f.fuelRange = 80 / 3.6, 1234.0
+    buf.truck_b.cruiseControl, buf.truck_f.cruiseControlSpeed = True, 85 / 3.6
+    buf.config_s.cargo = b"Rolos de grama"
+    f = ets2.parse_scs(bytes(buf))
+    v = f.values
+    assert v["speed_limit_kmh"] == pytest.approx(80) and v["fuel_range_km"] == 1234
+    assert v["cruise_control"] == 1 and v["cruise_speed_kmh"] == pytest.approx(85)
+    out = frame_to_values(f)
+    assert out["speed_limit"] == 80 and out["cruise_speed"] == 85 and out["cargo"] == "Rolos de grama"
+    # sem limite sinalizado e sem piloto automático: campos ausentes (o display mostra --)
+    v = ets2.parse_scs(bytes(_scs_buffer()[:C.sizeof(ets2.ScsTelemetry)])).values
+    assert "speed_limit_kmh" not in v and "cruise_speed_kmh" not in v and v["cruise_control"] == 0
+
+
+def test_ets2_hint_while_game_loads(game_running, monkeypatch):
+    a = ets2.ETS2Adapter()
+    a._shm.open = lambda: False             # o plugin ainda não criou a memória
+    monkeypatch.setattr(a, "plugin_installed", lambda: True)
+    assert "aguardando o jogo carregar" in a.waiting_hint()
+    monkeypatch.setattr(a, "plugin_installed", lambda: False)
+    assert "instale o plugin" in a.waiting_hint()
+
+
+def test_pause_and_resume_go_to_log_only(game_running, caplog):
+    a = ets2.ETS2Adapter()
+    a._shm = FakeShm(_scs_buffer(time=1))
+    with caplog.at_level("INFO", logger="desktop.games.adapters.base"):
+        assert a.read() is not None
+        a._held_t -= 1.0                    # 1 s sem dados novos: jogo pausado
+        held = a.read()
+        assert held is not None and held.values["speed_kmh"] == pytest.approx(22 * 3.6)
+        a._held_t -= 1.0
+        a.read()                            # segue pausado: não repete a linha
+        a._shm = FakeShm(_scs_buffer(time=2))
+        assert a.read() is not None         # voltou
+    msgs = [r.getMessage() for r in caplog.records]
+    assert msgs == ["Euro Truck Simulator 2: jogo pausado ou no menu (mantendo o último quadro)",
+                    "Euro Truck Simulator 2: jogo retomado"]
+
+
 # --- Automobilista 2 -------------------------------------------------------------------------
 def _pc2(**kw) -> ams2.PCars2:
     s = ams2.PCars2()

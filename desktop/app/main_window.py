@@ -349,6 +349,19 @@ class MainWindow(QMainWindow):
         self.lbl_diag.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         f.addRow(self.btn_diag)
         f.addRow(self.lbl_diag)
+        self._share = None
+        self.chk_share = QCheckBox("Compartilhar telemetria na rede local (diagnóstico ao vivo)")
+        self.chk_share.setToolTip("Deixa outro PC da mesma rede ler ao vivo o mesmo que o diagnóstico grava "
+                                  "(só leitura, sem nomes de pilotos nem placas), com o código mostrado abaixo.\n"
+                                  "Desliga sozinho ao fechar o programa. Se o Windows perguntar sobre o firewall, "
+                                  "permita em redes privadas.")
+        self.chk_share.toggled.connect(self._share_toggled)
+        self.lbl_share = QLabel("")
+        self.lbl_share.setWordWrap(True)
+        self.lbl_share.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_share.setVisible(False)
+        f.addRow(self.chk_share)
+        f.addRow(self.lbl_share)
 
         tbl = QTableWidget(0, 4)
         tbl.setHorizontalHeaderLabels(["Jogo", "Método", "Situação", "Observações"])
@@ -408,6 +421,29 @@ class MainWindow(QMainWindow):
                 self._diag_sig.diag_done.emit(False, str(exc))
 
         threading.Thread(target=work, name="game-diag", daemon=True).start()
+
+    def _share_toggled(self, on: bool) -> None:
+        from desktop.games import remote
+        if self._share is not None:
+            self._share.stop()
+            self._share = None
+        self.lbl_share.setVisible(on)
+        if not on:
+            return
+        try:
+            self._share = remote.ShareServer()
+            self._share.start()
+        except OSError as exc:
+            self._share = None
+            self.lbl_share.setStyleSheet(f"color:{RED}")
+            self.lbl_share.setText(f"Não deu para abrir a porta {remote.DEFAULT_PORT}: {exc}")
+            return
+        ips = remote.lan_addresses() or ["<IP deste PC>"]
+        self.lbl_share.setStyleSheet(f"color:{GREEN}")
+        self.lbl_share.setText(
+            f"Ligado. Endereço: <b>{' ou '.join(f'{ip}:{self._share.port}' for ip in ips)}</b> · "
+            f"código <b>{self._share.code}</b><br>No outro PC: <code>python -m desktop.games.remote "
+            f"{ips[0]} --code {self._share.code}</code>")
 
     def _diag_progress(self, pct: int) -> None:
         self.btn_diag.setText(f"Gravando diagnóstico… {pct}%")

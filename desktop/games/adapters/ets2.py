@@ -11,11 +11,14 @@ zona de textos (offset 4000); os offsets de cada zona são conferidos abaixo con
 do próprio cabeçalho. Unidades do SDK: velocidades em m/s, temperaturas em °C, pressões em psi,
 combustível em litros, distância em metros.
 
-STATUS: implementado; testado com buffers sintéticos. PENDENTE de validação com o jogo.
+STATUS: validado com o jogo (ETS2, 2026-12-09, Iveco Stralis em Paris: velocidade, marcha, giro, pedais,
+temperaturas, pressão do óleo, limite de velocidade e textos conferidos contra uma gravação real em
+desktop/tests/data/games/).
 """
 from __future__ import annotations
 
 import ctypes as C
+import time
 
 from desktop.games.model import Frame
 
@@ -162,9 +165,19 @@ def parse_scs(mem: bytes) -> Frame | None:
     f.set("water_temp_c", t.waterTemperature)
     f.set("oil_temp_c", t.oilTemperature)
     f.set("oil_press_kpa", t.oilPressure * PSI_TO_KPA)
+    if t.speedLimit > 0:                               # 0 = via sem limite sinalizado
+        f.set("speed_limit_kmh", t.speedLimit * 3.6)
+    f.set("cruise_control", 1 if s.truck_b.cruiseControl else 0)
+    if s.truck_b.cruiseControl:
+        f.set("cruise_speed_kmh", t.cruiseControlSpeed * 3.6)
+    if t.fuelRange > 0:
+        f.set("fuel_range_km", t.fuelRange)
     brand, name = bstr(s.config_s.truckBrand), bstr(s.config_s.truckName)
     f.strings["car_name"] = name if name.lower().startswith(brand.lower()) else f"{brand} {name}".strip()
     f.strings["track_name"] = bstr(s.config_s.cityDst)  # destino da carga (vazio sem trabalho)
+    cargo = bstr(s.config_s.cargo)
+    if cargo:
+        f.strings["cargo_name"] = cargo
     f.strings["game_name"] = GAMES.get(s.scs_values.game, "Euro Truck Simulator 2")
     return f
 
@@ -172,16 +185,19 @@ def parse_scs(mem: bytes) -> Frame | None:
 class ETS2Adapter(Adapter):
     info = AdapterInfo(
         id="ets2", name="Euro Truck Simulator 2", method="shared_memory", platforms=("windows",),
-        status="implementado", rate_hz="a cada quadro do jogo; lido a 60 Hz",
+        status="testado", rate_hz="a cada quadro do jogo; lido a 60 Hz",
         setup="Precisa do plugin de telemetria (scs-telemetry.dll) na pasta bin\\win_x64\\plugins do jogo: "
               "Verificar este PC → Instalar plugin. Na 1ª abertura o jogo avisa do SDK: clique OK.",
         notes="Plugin open source RenCloud/scs-sdk-plugin (MIT) → memória Local\\SCSTelemetry. Também serve "
-              "para o American Truck Simulator. Ainda não validado com o jogo.",
+              "para o American Truck Simulator. Validado com o ETS2.",
         process_names=("eurotrucks2.exe", "amtrucks.exe"))
+
+    PLUGIN_CHECK_S = 60.0
 
     def __init__(self) -> None:
         self._shm = SharedMemoryReader("Local\\SCSTelemetry", C.sizeof(ScsTelemetry))
         self._last_time = None
+        self._plugin_checked: tuple[float, bool] | None = None
 
     def probe(self) -> bool:
         return (SharedMemoryReader.available() and any_running(self.info.process_names) and self._shm.open()
@@ -222,9 +238,11 @@ class ETS2Adapter(Adapter):
         raw = self._shm.read(ScsTelemetry.scs_values.offset, C.sizeof(ScsValues)) if self._shm.open() else None
         if raw is not None:
             v = ScsValues.from_buffer_copy(raw)
+            # nenhuma das duas é a versão do jogo em si (o ETS2 está na 1.5x): a 1ª é a versão do SDK de
+            # telemetria da SCS que o plugin usa, a 2ª a versão da telemetria que o jogo publica
             st.update(plugin_revision=v.telemetry_plugin_revision, game=v.game,
-                      game_version=f"{v.version_major}.{v.version_minor}",
-                      telemetry_version=f"{v.telemetry_version_game_major}.{v.telemetry_version_game_minor}")
+                      scs_sdk_version=f"{v.version_major}.{v.version_minor}",
+                      game_telemetry_version=f"{v.telemetry_version_game_major}.{v.telemetry_version_game_minor}")
         return st
 
     def plugin_revision(self) -> int | None:
@@ -233,8 +251,25 @@ class ETS2Adapter(Adapter):
         mem = self._shm.read(ScsTelemetry.scs_values.offset, 4)
         return None if mem is None else int.from_bytes(mem, "little")
 
+    def plugin_installed(self) -> bool:
+        """Nosso plugin está na pasta de algum jogo SCS instalado? (consulta o disco no máximo 1x/min)"""
+        now = time.monotonic()
+        if self._plugin_checked is None or now - self._plugin_checked[0] > self.PLUGIN_CHECK_S:
+            try:
+                from desktop.games import installed
+                ok = any(installed.scs_plugin_state(g.path) == "ok" for g in installed.find_installed()
+                         if g.game.id in installed.SCS_GAMES)
+            except Exception:
+                ok = False
+            self._plugin_checked = (now, ok)
+        return self._plugin_checked[1]
+
     def waiting_hint(self) -> str | None:
         if not self._shm.open():
+            # o plugin só cria a memória quando o jogo termina de carregar
+            if self.plugin_installed():
+                return ("Euro Truck Simulator 2 abrindo: aguardando o jogo carregar. Se os dados não aparecerem "
+                        "depois de entrar no mapa, reinicie o jogo e, na abertura, aceite o aviso do SDK.")
             return ("Euro Truck Simulator 2 aberto, mas sem dados: instale o plugin de telemetria em Verificar este "
                     "PC e reinicie o jogo (na abertura, aceite o aviso do SDK).")
         rev = self.plugin_revision()

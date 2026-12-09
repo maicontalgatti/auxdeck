@@ -86,6 +86,10 @@ KEY_GROUPS: dict[str, dict[str, str]] = {
         "tel.pit_limiter": "1 = limitador de box", "tel.drs_active": "1 = DRS aberto", "tel.ers_pct": "Bateria ERS %",
         "tel.steering_deg": "Volante °", "tel.g_lat": "G lateral", "tel.g_lon": "G longitudinal",
     },
+    "Caminhão (jogo)": {
+        "tel.speed_limit": "Limite de velocidade km/h", "tel.cruise_control": "1 = piloto automático ligado",
+        "tel.cruise_speed": "Piloto automático km/h", "tel.fuel_range_km": "Autonomia km", "tel.cargo": "Carga",
+    },
     "Corrida (jogo)": {
         "tel.pos": "Posição (P3/20)", "tel.lap_str": "Volta (7/20)", "tel.lap_time": "Volta atual",
         "tel.last_lap": "Última volta", "tel.best_lap": "Melhor volta", "tel.delta": "Delta (+0.123)",

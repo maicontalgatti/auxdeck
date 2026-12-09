@@ -86,6 +86,35 @@ def test_recorded_game_sessions_still_parse(path):
                 assert lo <= values[key] <= hi, (path.name, r["adapter"], r["i"], key, values[key])
 
 
+def test_ets2_real_recording():
+    """ETS2 de verdade (2026-12-09): 5 s pausado e 10 s andando, câmbio automático de 1ª a 7ª."""
+    rows = diagnostics.replay_zip(DATA / "AuxDeck-diagnostico-jogo-20261209-190423-ets2.zip")
+    now = [r["now"] for r in rows]
+    assert len(now) == 60 and all(n and n["values"] for n in now)
+    paused, driving = now[:20], now[20:]
+    assert all(n["values"]["session_state"] == 3 and n["display"]["gear"] == "R" for n in paused)
+    assert all(n["values"]["session_state"] == 2 for n in driving)
+    assert [n["display"]["gear"] for n in driving][::6] == ["1", "1", "4", "6", "6", "7", "7"]
+    last = now[-1]
+    assert last["values"]["speed_kmh"] == pytest.approx(30.355, abs=0.01)
+    assert last["values"]["oil_press_kpa"] == pytest.approx(446.7, abs=0.1)
+    assert last["values"]["speed_limit_kmh"] == pytest.approx(70, abs=0.5)
+    assert last["values"]["fuel_range_km"] > 0 and last["values"]["cruise_control"] == 0
+    assert last["strings"] == {"car_name": "Iveco Stralis", "track_name": "Paris",
+                               "game_name": "Euro Truck Simulator 2", "cargo_name": "Rolos de grama"}
+
+
+def test_log_paths_are_anonymized():
+    line = r"gravado: C:\Users\Fulano\Desktop\x.zip; D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2"
+    out = diagnostics.anonymize_log(line)
+    assert "Fulano" not in out and r"C:\Users\<usuário>\Desktop\x.zip" in out
+    assert r"D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2" in out
+    for name in sorted(DATA.glob("*.zip")):
+        with zipfile.ZipFile(name) as z:
+            log_txt = z.read("log.txt").decode("utf-8")
+        assert diagnostics.anonymize_log(log_txt) == log_txt, name.name
+
+
 def test_ac_and_ams2_snapshots_are_anonymized_and_replayable(monkeypatch):
     import ctypes as C
 

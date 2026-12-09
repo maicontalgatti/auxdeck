@@ -1,5 +1,26 @@
 # Changelog
 
+## Não lançado
+
+### Novo
+- **Euro Truck Simulator 2 validado com o jogo** (gravação de diagnóstico real: velocidade, marcha, giro,
+  pedais, temperaturas, pressão do óleo e textos conferidos). A gravação virou teste de regressão.
+- Caminhões (ETS2/ATS): limite de velocidade da via, piloto automático (ligado e velocidade), autonomia e
+  carga, para usar nas telas (`tel.speed_limit`, `tel.cruise_control`, `tel.cruise_speed`, `tel.fuel_range_km`,
+  `tel.cargo`; grupo *Caminhão (jogo)* no editor).
+- **Telemetria ao vivo pela rede local** (aba *Jogos e volume* → *Compartilhar telemetria na rede local*):
+  outro PC da mesma rede lê o jogo ao vivo com `python -m desktop.games.remote <IP> --code <código>` e grava
+  um zip no formato do diagnóstico. Desligado por padrão, só leitura, protegido por código de 6 dígitos.
+- Jogo pausado ou no menu e jogo retomado agora aparecem no log (o painel continua igual: mantém o último
+  quadro).
+
+### Corrigido
+- ETS2 abrindo com o plugin já instalado: o aviso dizia para instalar o plugin enquanto o jogo carregava;
+  agora diz "aguardando o jogo carregar".
+- Diagnóstico de jogo: o nome do usuário do Windows nos caminhos do `log.txt` (C:\Users\<nome>\…) agora é
+  apagado. Os rótulos de versão do ETS2 no `manifest.json` passaram a dizer o que são (`scs_sdk_version` e
+  `game_telemetry_version`, nenhuma é a versão do jogo).
+
 ## 0.9.1 — 2026-12-09
 
 ### Corrigido

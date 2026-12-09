@@ -74,10 +74,15 @@ FIELDS = [
     {'id': 65, 'key': 'air_temp_c', 'wire': 'i16', 'scale': 10, 'unit': '°C', 'group': 'other', 'label': 'Temperatura do ar'},
     {'id': 66, 'key': 'track_temp_c', 'wire': 'i16', 'scale': 10, 'unit': '°C', 'group': 'other', 'label': 'Temperatura da pista'},
     {'id': 67, 'key': 'sector', 'wire': 'u8', 'scale': 1, 'unit': '', 'group': 'race', 'label': 'Setor atual'},
+    # acrescentados no AuxDeck (caminhões: ETS2/ATS); IDs novos no fim, os anteriores não mudam
+    {'id': 68, 'key': 'speed_limit_kmh', 'wire': 'u16', 'scale': 10, 'unit': 'km/h', 'group': 'vehicle', 'label': 'Limite de velocidade da via'},
+    {'id': 69, 'key': 'cruise_control', 'wire': 'u8', 'scale': 1, 'unit': '', 'group': 'vehicle', 'label': 'Piloto automático ligado'},
+    {'id': 70, 'key': 'cruise_speed_kmh', 'wire': 'u16', 'scale': 10, 'unit': 'km/h', 'group': 'vehicle', 'label': 'Velocidade do piloto automático'},
+    {'id': 71, 'key': 'fuel_range_km', 'wire': 'u16', 'scale': 1, 'unit': 'km', 'group': 'fuel', 'label': 'Autonomia'},
 ]
 FIELD_BY_KEY = {f['key']: f for f in FIELDS}
-FIELD_COUNT = 68
-STRINGS = [{'id': 0, 'key': 'car_name', 'max_len': 31, 'label': 'Nome do veículo'}, {'id': 1, 'key': 'track_name', 'max_len': 31, 'label': 'Nome da pista'}, {'id': 2, 'key': 'game_name', 'max_len': 31, 'label': 'Jogo'}]
+FIELD_COUNT = 72
+STRINGS = [{'id': 0, 'key': 'car_name', 'max_len': 31, 'label': 'Nome do veículo'}, {'id': 1, 'key': 'track_name', 'max_len': 31, 'label': 'Nome da pista'}, {'id': 2, 'key': 'game_name', 'max_len': 31, 'label': 'Jogo'}, {'id': 3, 'key': 'cargo_name', 'max_len': 31, 'label': 'Carga'}]
 ENUMS = {'flag': {'0': 'nenhuma', '1': 'verde', '2': 'amarela', '3': 'azul', '4': 'branca', '5': 'vermelha', '6': 'preta', '7': 'quadriculada', '8': 'laranja', '9': 'safety car', '10': 'penalidade'}, 'session_state': {'0': 'desconhecido', '1': 'menu', '2': 'pilotando', '3': 'pausado', '4': 'replay'}, 'session_type': {'0': 'desconhecido', '1': 'treino', '2': 'classificação', '3': 'corrida', '4': 'hotlap', '5': 'time attack'}}
 LIMITS = {'max_widgets': 64, 'max_conditions': 128, 'max_rules': 128, 'max_strings_bytes': 2048, 'max_params_bytes': 2048, 'max_text_len': 40, 'max_segments': 24, 'max_binary_bytes': 16384, 'max_json_bytes': 262144, 'slots': 8}
 WIDGET_TYPES = {'rect': 1, 'text': 2, 'value': 3, 'bar': 4, 'shiftlight': 5, 'gauge': 6}

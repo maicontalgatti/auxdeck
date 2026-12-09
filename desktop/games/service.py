@@ -86,6 +86,11 @@ def frame_to_values(f: Frame) -> dict[str, object]:
     put("car", f.strings.get("car_name"))
     put("track", f.strings.get("track_name"))
     put("game", f.strings.get("game_name"))
+    put("cargo", f.strings.get("cargo_name"))
+    if "speed_limit_kmh" in v:
+        out["speed_limit"] = int(round(v["speed_limit_kmh"]))
+    if "cruise_speed_kmh" in v:
+        out["cruise_speed"] = int(round(v["cruise_speed_kmh"]))
     return out
 
 

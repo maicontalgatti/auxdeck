@@ -43,7 +43,15 @@ appids 244210, 1066890, 2399420, 227300, 270880) por `desktop/games/installed.py
 | Assetto Corsa | ✅ | ⏳ pendente |
 | Automobilista 2 | ✅ | ⏳ pendente |
 | Le Mans Ultimate | ✅ (layout = referência) | ⏳ pendente |
-| Euro Truck Simulator 2 | ✅ | ⏳ pendente |
+| Euro Truck Simulator 2 | ✅ | ✅ 2026-12-09, app 0.9.0, plugin revisão 12 (telemetria do jogo 1.18): Iveco Stralis em Paris, câmbio automático, pausado e andando. Gravação em `desktop/tests/data/games/` |
+
+Notas do ETS2 com o jogo real: o plugin só cria a memória depois que o jogo termina de carregar (até lá o app
+mostra "aguardando o jogo carregar"); com o jogo pausado o carimbo de tempo para e o último quadro é mantido
+(pausa e retomada vão só para o log); parado com o freio segurado no modo arcade o painel do caminhão mostra
+**R**, e o AuxDeck repete o painel. Na gravação o combustível não baixou em 10 s andando (provável ajuste de
+consumo do jogo; o consumo médio lido mudou normalmente). Campos extras: limite de velocidade da via, piloto
+automático (ligado e velocidade), autonomia e carga (`tel.speed_limit`, `tel.cruise_control`,
+`tel.cruise_speed`, `tel.fuel_range_km`, `tel.cargo`).
 
 ### Diagnóstico (teste num PC sem acesso remoto)
 
@@ -59,6 +67,21 @@ investigar aqui:
 mostra o estado de cada adaptador e, amostra por amostra, o que o código **atual** lê (marca as que mudaram
 desde a gravação). Depois de corrigir, copie o zip para `desktop/tests/data/games/`: o teste
 `test_recorded_game_sessions_still_parse` passa a reprocessá-lo sempre.
+
+### Ao vivo pela rede local
+
+No PC do jogo, aba *Jogos e volume* → **Compartilhar telemetria na rede local**: aparece o endereço e um código
+de 6 dígitos (desliga ao fechar o programa; se o Windows perguntar do firewall, permita em redes privadas). No
+outro PC, com o código do repositório:
+
+```powershell
+.venv\Scripts\python -m desktop.games.remote 192.168.0.20 --code 123456            # até Ctrl+C
+.venv\Scripts\python -m desktop.games.remote 192.168.0.20 --code 123456 --seconds 15 --out ets2.zip
+```
+
+Cada amostra é lida pelo código **deste** PC (dá para corrigir e rodar de novo sem reinstalar nada lá) e, ao
+terminar, vira um zip no mesmo formato do diagnóstico. São as mesmas cópias anonimizadas; HTTP sem criptografia,
+porta 8765: só em rede de confiança. Ver `desktop/games/remote.py`.
 
 Roteiro para validar com o jogo: abrir com `python -m desktop.app --debug`, entrar na pista, conferir na aba
 *Jogos e volume* o nome do jogo em verde e no painel: marcha (inclusive ré e neutro), giro e barra de giro,

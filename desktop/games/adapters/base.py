@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from desktop.games.model import Frame
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -70,10 +73,14 @@ class Adapter(ABC):
     HOLD_EVERY_S = 0.5
     _held: Frame | None = None
     _held_t: float = 0.0
+    _holding: bool = False
 
     def _fresh(self, frame: Frame) -> Frame:
         """Registra um quadro novo (com dados que mudaram) e o devolve."""
         import time
+        if self._holding:
+            self._holding = False
+            log.info("%s: jogo retomado", self.info.name)
         self._held, self._held_t = frame, time.monotonic()
         return frame
 
@@ -88,5 +95,8 @@ class Adapter(ABC):
             return None
         if not any_running(self.info.process_names):
             return None
+        if not self._holding:  # só registra no log; o painel segue mostrando o último quadro
+            self._holding = True
+            log.info("%s: jogo pausado ou no menu (mantendo o último quadro)", self.info.name)
         self._held_t = now
         return self._held.copy()
