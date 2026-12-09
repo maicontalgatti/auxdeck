@@ -5,12 +5,17 @@ Estruturas transcritas de leitores comunitários que reproduzem a documentação
 (ver docs/jogos.md — fontes). Alinhamento natural de 4 bytes (#pragma pack(4) / Pack=4),
 strings em wchar_t (UTF-16, 2 bytes no Windows) representadas como uint16.
 
-STATUS: implementado, testado apenas com buffers sintéticos. PENDENTE de validação com o jogo.
+STATUS: AC validado com o jogo (capturas reais de 2026-12-09: Porsche GT3 RS e Toyota Supra de mod na
+Shuto Revival). ACC: só buffers sintéticos.
 """
 from __future__ import annotations
 
 import ctypes as C
+import functools
+import json
+import re
 import time
+from pathlib import Path
 
 from desktop.games.model import Frame
 
@@ -160,12 +165,66 @@ def map_common(f: Frame, ph, gr, st) -> None:
     f.strings["track_name"] = wstr(st.track)
 
 
+# --- nomes de exibição do AC -----------------------------------------------------------------------
+# A memória só traz o nome da PASTA do carro/pista (ex.: "tgn_x_prvvy_toyota_supra_gr"). O nome bonito está
+# em content/cars/<id>/ui/ui_car.json e content/tracks/<id>/ui/[<layout>/]ui_track.json, na pasta do jogo.
+_SAFE_ID = re.compile(r"[\w.\-]+")
+
+
+@functools.lru_cache(maxsize=1)
+def _ac_dir() -> Path | None:
+    try:
+        from desktop.games import installed
+        return next((g.path for g in installed.find_installed() if g.game.id == "ac"), None)
+    except Exception:
+        return None
+
+
+def _json_name(p: Path) -> str | None:
+    try:
+        text = p.read_bytes().decode("utf-8-sig", errors="replace")
+    except OSError:
+        return None
+    try:  # os ui_*.json da Kunos e de mods costumam ter quebras de linha dentro de textos
+        name = json.loads(text, strict=False).get("name")
+    except (ValueError, AttributeError):
+        m = re.search(r'"name"\s*:\s*"([^"]*)"', text)
+        name = m.group(1) if m else None
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+@functools.lru_cache(maxsize=128)
+def ac_ui_name(kind: str, ident: str) -> str | None:
+    """Nome de exibição de um carro (kind="cars") ou pista ("tracks"); None se não achar."""
+    root = _ac_dir()
+    if root is None or not _SAFE_ID.fullmatch(ident or ""):
+        return None
+    ui = root / "content" / kind / ident / "ui"
+    files = [ui / ("ui_car.json" if kind == "cars" else "ui_track.json")]
+    if kind == "tracks":
+        files += sorted(ui.glob("*/ui_track.json"))  # pista com vários traçados
+    for p in files:
+        name = _json_name(p)
+        if name:
+            return name
+    return None
+
+
 def parse_ac(phys: bytes, graph: bytes, static: bytes) -> Frame:
     ph = ACPhysics.from_buffer_copy(phys[: C.sizeof(ACPhysics)])
     gr = ACGraphics.from_buffer_copy(graph[: C.sizeof(ACGraphics)])
     st = StaticHead.from_buffer_copy(static[: C.sizeof(StaticHead)])
     f = Frame(source="ac")
     map_common(f, ph, gr, st)
+    # Carros sem freio simulado (comum em mods) publicam a temperatura do AR nos 4 freios, que não sobe nem
+    # freando (captura real 2026-12-09: 21 °C cravados com 94% de freio): é dado indisponível, não 21 °C.
+    if ph.airTemp and all(abs(ph.brakeTemp[i] - ph.airTemp) < 0.01 for i in range(4)):
+        for pos in ("fl", "fr", "rl", "rr"):
+            f.set(f"brake_temp_{pos}_c", None)
+    for key, kind in (("car_name", "cars"), ("track_name", "tracks")):
+        name = ac_ui_name(kind, f.strings.get(key, ""))
+        if name:
+            f.strings[key] = name
     f.set("drs_available", 1 if ph.drsAvailable else 0)
     f.set("drs_active", 1 if ph.drsEnabled else 0)
     f.set("air_temp_c", ph.airTemp)

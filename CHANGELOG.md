@@ -1,8 +1,11 @@
 # Changelog
 
-## Não lançado
+## 0.9.2 — 2026-12-09
 
 ### Novo
+- **Assetto Corsa validado com o jogo** (gravação real de um Supra de mod na Shuto Revival, que virou teste de
+  regressão). Carro e pista aparecem com o nome de exibição (`ui_car.json`/`ui_track.json` da pasta do jogo)
+  em vez do nome da pasta, como `tgn_x_prvvy_toyota_supra_gr`.
 - **Euro Truck Simulator 2 validado com o jogo** (gravação de diagnóstico real: velocidade, marcha, giro,
   pedais, temperaturas, pressão do óleo e textos conferidos). A gravação virou teste de regressão.
 - Caminhões (ETS2/ATS): limite de velocidade da via, piloto automático (ligado e velocidade), autonomia e
@@ -15,6 +18,8 @@
   quadro).
 
 ### Corrigido
+- Assetto Corsa: carros sem freio simulado (comum em mods) mostravam a temperatura do ar como temperatura dos
+  freios (21 °C fixos mesmo freando). Agora o campo fica indisponível (`--`).
 - ETS2 abrindo com o plugin já instalado: o aviso dizia para instalar o plugin enquanto o jogo carregava;
   agora diz "aguardando o jogo carregar".
 - Diagnóstico de jogo: o nome do usuário do Windows nos caminhos do `log.txt` (C:\Users\<nome>\…) agora é

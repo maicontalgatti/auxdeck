@@ -40,7 +40,7 @@ appids 244210, 1066890, 2399420, 227300, 270880) por `desktop/games/installed.py
 
 | Jogo | Buffers sintéticos | Jogo real |
 |---|---|---|
-| Assetto Corsa | ✅ | ⏳ pendente |
+| Assetto Corsa | ✅ | ✅ 2026-12-09, app 0.9.1: Porsche GT3 RS e Toyota Supra de mod na Shuto Revival. Gravação em `desktop/tests/data/games/`. Mods sem freio simulado publicam a temperatura do ar nos freios: o AuxDeck trata como indisponível. Nomes de carro/pista vêm de `ui_car.json`/`ui_track.json` da pasta do jogo |
 | Automobilista 2 | ✅ | ⏳ pendente |
 | Le Mans Ultimate | ✅ (layout = referência) | ⏳ pendente |
 | Euro Truck Simulator 2 | ✅ | ✅ 2026-12-09, app 0.9.0, plugin revisão 12 (telemetria do jogo 1.18): Iveco Stralis em Paris, câmbio automático, pausado e andando. Gravação em `desktop/tests/data/games/` |

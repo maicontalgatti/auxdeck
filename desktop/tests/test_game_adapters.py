@@ -292,6 +292,38 @@ def test_ac_parse_and_pause_hold(game_running):
     assert a.read() is not None                 # ...mas o jogo não "fecha" no painel
 
 
+def test_ac_brakes_at_air_temperature_are_unavailable():
+    ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
+    ph.airTemp = 21.0
+    ph.brakeTemp[:] = [21.0] * 4                     # mod sem freio simulado
+    assert "brake_temp_fl_c" not in kunos.parse_ac(bytes(ph), bytes(gr), bytes(st)).values
+    ph.brakeTemp[:] = [180.0, 175.0, 90.0, 92.0]     # freio simulado
+    assert kunos.parse_ac(bytes(ph), bytes(gr), bytes(st)).values["brake_temp_fl_c"] == 180
+
+
+def test_ac_display_names_from_game_folder(tmp_path, monkeypatch):
+    car = tmp_path / "content" / "cars" / "tgn_supra" / "ui"
+    car.mkdir(parents=True)
+    (car / "ui_car.json").write_bytes('﻿{"name": "Toyota Supra GR", "description": "linha 1\nlinha 2"}'
+                                      .encode("utf-8"))
+    track = tmp_path / "content" / "tracks" / "shuto" / "ui" / "c1_outer"
+    track.mkdir(parents=True)
+    (track / "ui_track.json").write_text('{"name": "Shuto - C1 Outer",}', encoding="utf-8")  # JSON inválido
+    monkeypatch.setattr(kunos, "_ac_dir", lambda: tmp_path)
+    kunos.ac_ui_name.cache_clear()
+    try:
+        ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
+        for field, ident in (("carModel", "tgn_supra"), ("track", "shuto")):
+            for i, ch in enumerate(ident):
+                getattr(st, field)[i] = ord(ch)
+        s = kunos.parse_ac(bytes(ph), bytes(gr), bytes(st)).strings
+        assert s["car_name"] == "Toyota Supra GR" and s["track_name"] == "Shuto - C1 Outer"
+        assert kunos.ac_ui_name("cars", "nao_existe") is None
+        assert kunos.ac_ui_name("cars", "../../x") is None
+    finally:
+        kunos.ac_ui_name.cache_clear()
+
+
 def test_ac_clutch_g_and_brake_bias_from_real_capture():
     ph, gr, st = kunos.ACPhysics(), kunos.ACGraphics(), kunos.StaticHead()
     ph.clutch, ph.brakeBias = 1.0, 0.7

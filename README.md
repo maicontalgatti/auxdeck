@@ -309,7 +309,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1
 
 | Validado no hardware real | Validado só em software | Ainda não testado |
 |---|---|---|
-| tela (cores, orientação, 20 MHz); Spotify → capa/título/progresso por **USB e Bluetooth**; pareamento Bluetooth com confirmação no BOOT; painel de corrida e aviso de volume; layouts do editor (até 20 componentes, fonte de 140 px); gravação e atualização do firmware pelo app; instalador | protocolo C++ ≡ Python, layouts, editor, regras da verificação do PC; adaptadores de jogos com dados sintéticos (LMU com layout idêntico ao de referência); **ETS2 com o jogo real** (gravação de diagnóstico) | jogos rodando de verdade (AC, AMS2, LMU, iRacing); instalação de driver num PC limpo; outras telas e placas |
+| tela (cores, orientação, 20 MHz); Spotify → capa/título/progresso por **USB e Bluetooth**; pareamento Bluetooth com confirmação no BOOT; painel de corrida e aviso de volume; layouts do editor (até 20 componentes, fonte de 140 px); gravação e atualização do firmware pelo app; instalador | protocolo C++ ≡ Python, layouts, editor, regras da verificação do PC; adaptadores de jogos com dados sintéticos (LMU com layout idêntico ao de referência); **ETS2 e Assetto Corsa com o jogo real** (gravações de diagnóstico) | jogos rodando de verdade (AMS2, LMU, iRacing); instalação de driver num PC limpo; outras telas e placas |
 
 Registro completo: [docs/hardware.md](docs/hardware.md) · [docs/jogos.md](docs/jogos.md).
 

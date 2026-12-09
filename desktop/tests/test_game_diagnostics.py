@@ -104,6 +104,22 @@ def test_ets2_real_recording():
                                "game_name": "Euro Truck Simulator 2", "cargo_name": "Rolos de grama"}
 
 
+def test_ac_real_recording(monkeypatch):
+    """AC de verdade (2026-12-09): Supra de mod na Shuto, 2ª a 4ª, até 144 km/h, mod sem freio simulado."""
+    from desktop.games.adapters import kunos
+    monkeypatch.setattr(kunos, "_ac_dir", lambda: None)   # sem a pasta do jogo: fica o nome da pasta
+    kunos.ac_ui_name.cache_clear()
+    rows = diagnostics.replay_zip(DATA / "AuxDeck-diagnostico-jogo-20261209-191831-ac.zip")
+    kunos.ac_ui_name.cache_clear()
+    now = [r["now"] for r in rows]
+    assert len(now) == 60 and all(n and n["values"]["session_state"] == 2 for n in now)
+    assert max(n["values"]["speed_kmh"] for n in now) == pytest.approx(144.2, abs=0.1)
+    assert {n["display"]["gear"] for n in now} == {"N", "2", "3", "4"}
+    assert all("brake_temp_fl_c" not in n["values"] for n in now)          # 21 °C = ar: indisponível
+    assert all(25 <= n["values"]["tyre_temp_fl_c"] <= 27 for n in now)
+    assert now[0]["strings"]["car_name"] == "tgn_x_prvvy_toyota_supra_gr"
+
+
 def test_log_paths_are_anonymized():
     line = r"gravado: C:\Users\Fulano\Desktop\x.zip; D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2"
     out = diagnostics.anonymize_log(line)
