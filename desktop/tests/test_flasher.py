@@ -35,12 +35,18 @@ def test_progress_parser_survives_printing_callback():
         p.write("linha\n")  # o print do callback volta para p: não pode recursar
 
 
-def test_setup_script_is_stdlib_only():
-    import ast
+def test_installer_script():
+    import re
     from pathlib import Path
 
-    src = (Path(__file__).resolve().parents[2] / "installer" / "setup_main.py").read_text(encoding="utf-8")
-    mods = {n.names[0].name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import)}
-    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
-    assert mods <= {"__future__", "ctypes", "os", "shutil", "subprocess", "sys", "time", "winreg", "zipfile", "pathlib"}
-    assert 'VERSION = "0.0.0"' in src  # o build substitui
+    from desktop.app import autostart
+
+    src = (Path(__file__).resolve().parents[2] / "installer" / "auxdeck.iss").read_text(encoding="utf-8")
+    # AppId fixo: trocar quebra atualização/desinstalação das instalações existentes
+    assert "AppId={{87EA8C40-45FC-4D96-818E-E3DEB5BACAEE}" in src
+    assert "PrivilegesRequired=lowest" in src  # por usuário, sem administrador
+    assert "powershell" not in src.lower()  # nada de PowerShell escondido (antivírus)
+    # o valor de "iniciar com o Windows" é o mesmo que o programa grava
+    assert f'ValueName: "{{#AppName}}"' in src and autostart.VALUE == "AuxDeck"
+    assert re.search(r'ValueData: """\{app\}\\\{#AppExe\}"" --minimized"', src)
+    assert "#define AppExe \"AuxDeck.exe\"" in src

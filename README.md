@@ -48,7 +48,7 @@ flowchart LR
 
 | Se aparecer… | Faça |
 |---|---|
-| “**O Windows protegeu o computador**” (SmartScreen) | **Mais informações → Executar assim mesmo** (o programa não é assinado digitalmente) |
+| “**O Windows protegeu o computador**” (SmartScreen) | **Mais informações → Executar assim mesmo** (o programa ainda não é assinado digitalmente) |
 | Antivírus perguntando | Permitir |
 
 O programa fica no ícone perto do relógio (verde = conectado), tem atalhos no Menu Iniciar e na Área de
@@ -299,7 +299,7 @@ scripts\firmware.ps1 flash   -Port COM3          # grava
 scripts\firmware.ps1 monitor -Port COM3          # serial
 ```
 
-Instalador (testes + firmware + app → `dist\AuxDeck-<versão>-Setup.exe`; opções do Setup: `/S`, `/NOAUTOSTART`):
+Instalador (testes + firmware + app → `dist\AuxDeck-<versão>-Setup.exe`; opções do Setup: `/VERYSILENT`, `/MERGETASKS="!autostart"`; requer o Inno Setup 6):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1
@@ -322,10 +322,21 @@ firmware/        PlatformIO: companion (principal) e display_test
 desktop/         app Windows: app/ media/ communication/ monitoring/ games/ layout_editor/ tests/
 simulator/       simulador do display
 assets/          layouts padrão, modelos, fontes (Figtree, OFL), script de driver, plugin SCS
-installer/       PyInstaller (app + Setup.exe de arquivo único)
+installer/       PyInstaller (app) + Inno Setup (Setup.exe)
 scripts/ tools/  build, gravação, geradores
 docs/            arquitetura, protocolo, layout, hardware, instalação, jogos
 ```
+
+## Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [maicontalgatti](https://github.com/maicontalgatti)
+- Approvers: [maicontalgatti](https://github.com/maicontalgatti)
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested
+by the user or the person installing or operating it. See [Privacidade](#privacidade).
 
 ## Privacidade
 

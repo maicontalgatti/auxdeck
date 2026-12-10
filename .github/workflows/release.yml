@@ -43,6 +43,12 @@ jobs:
           python -m venv .venv
           .venv\Scripts\python.exe -m pip install --upgrade pip
           .venv\Scripts\pip.exe install -r requirements-dev.txt
+          # bootloader do PyInstaller compilado aqui (MSVC do runner): o pré-compilado é o mesmo de muito malware
+          # empacotado com PyInstaller e por isso alguns antivírus desconfiam dele
+          $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
+          $pyi = .venv\Scripts\python.exe -c "import importlib.metadata as m; print(m.version('pyinstaller'))"
+          .venv\Scripts\pip.exe install --force-reinstall --no-deps --no-binary pyinstaller "pyinstaller==$pyi"
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
       - name: Confere versão
         shell: pwsh

@@ -5,6 +5,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
+VERSION_INFO = ROOT / "build" / "version_info.txt"  # gerado por scripts/build_app.ps1 (installer/version_info.txt)
 
 hidden = collect_submodules("winrt") + collect_submodules("esptool") + ["serial.tools.list_ports_windows"]
 
@@ -33,6 +34,6 @@ exe = EXE(
     name="AuxDeck",
     console=False,
     icon=None,
-    version=None,
+    version=str(VERSION_INFO) if VERSION_INFO.exists() else None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="AuxDeck")

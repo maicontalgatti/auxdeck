@@ -5,7 +5,8 @@
 **Uso normal:** rode `AuxDeck-<versão>-Setup.exe` (Releases) → **Sim**. Instala por usuário em
 `%LOCALAPPDATA%\Programs\AuxDeck`, cria atalhos (Menu Iniciar e Área de Trabalho), liga “iniciar com
 o Windows” e registra em *Aplicativos instalados*. Rodar o Setup de uma versão nova atualiza mantendo
-configurações. Opções de linha de comando: `/S` (silencioso) e `/NOAUTOSTART`. Ao terminar, abre o app com
+configurações. Opções de linha de comando: `/VERYSILENT /SUPPRESSMSGBOXES` (silencioso) e
+`/MERGETASKS="!autostart"` (não iniciar com o Windows). Ao terminar, abre o app com
 `--check` (tela *Verificar este PC*, que também abre sozinha no primeiro uso). Passo a passo para o usuário:
 [README → Como usar](../README.md#como-usar).
 
@@ -22,7 +23,8 @@ scripts\build_app.ps1                          # testes + firmware + programa + 
 
 O `build_app.ps1` compila o firmware, junta bootloader/partições/aplicativo numa imagem única
 (`tools/merge_firmware.py` → `assets/firmware/companion.bin`), empacota o programa (PyInstaller) e gera o
-instalador de arquivo único (`installer/setup_main.py`, só biblioteca padrão, com o programa dentro).
+instalador com o Inno Setup 6 (`installer/auxdeck.iss`; instale com `winget install JRSoftware.InnoSetup`).
+O Inno Setup cria atalhos, registro e desinstalação sozinho, sem PowerShell, e os antivírus o conhecem bem.
 
 | Arquivo | Local |
 |---|---|

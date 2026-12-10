@@ -1,5 +1,16 @@
 # Changelog
 
+## Não lançado
+
+### Alterado
+- **Instalador novo (Inno Setup)**, para o Windows e os antivírus desconfiarem menos: sem PowerShell escondido
+  e sem programa que se extrai sozinho numa pasta temporária. Cria atalhos, registro e desinstalação sozinho.
+  Continua por usuário e sem administrador, na mesma pasta. Rodar por cima de uma instalação antiga atualiza e
+  remove a entrada antiga de *Aplicativos instalados*. Ficou com 38 MB (antes 64 MB). Opções de linha de
+  comando: `/VERYSILENT` e `/MERGETASKS="!autostart"` (antes `/S` e `/NOAUTOSTART`).
+- `AuxDeck.exe` e o Setup agora têm informações de versão e fabricante (Propriedades → Detalhes).
+- Release: o bootloader do PyInstaller é compilado no próprio CI.
+
 ## 0.9.4 — 2026-12-09
 
 ### Corrigido
